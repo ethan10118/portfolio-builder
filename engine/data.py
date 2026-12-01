@@ -1,6 +1,7 @@
 """Provider-independent monthly data validation; no missing-price imputation."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -45,6 +46,22 @@ class HistoryProvider(Protocol):
     def fetch(self, symbol: str, start: date, end: date) -> AssetHistory:
         """Fetch daily adjusted closes; start inclusive, end exclusive."""
         ...
+
+
+def provider_map(provider, function, symbols):
+    """Bound independent provider work and retain the caller's symbol order.
+
+    Only adapters that explicitly opt in run concurrently. User-supplied
+    providers and test fixtures remain sequential unless they declare support.
+    This bounds requests, not an overall wall-clock deadline: each adapter is
+    still responsible for finite network request timeouts.
+    """
+    requested = getattr(provider, "parallel_requests", 1)
+    workers = min(requested, 3, len(symbols)) if type(requested) is int and requested > 0 else 1
+    if workers <= 1:
+        return [function(symbol) for symbol in symbols]
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="market-data") as executor:
+        return list(executor.map(function, symbols))
 
 
 @dataclass(frozen=True)
@@ -162,12 +179,13 @@ def load_monthly_data(symbols: list[str], months: int,
     start = dates[0].date()
     end = (dates[-1] + pd.Timedelta(days=1)).date()
 
-    columns = []
-    assets = {}
-    for symbol in symbols:
+    def fetch_validated(symbol):
         history = provider.fetch(symbol, start, end)
-        columns.append(validate_history(history, symbol, dates))
-        assets[symbol] = history.info
+        return validate_history(history, symbol, dates), history.info
+
+    fetched = provider_map(provider, fetch_validated, symbols)
+    columns = [prices for prices, _ in fetched]
+    assets = {symbol: info for symbol, (_, info) in zip(symbols, fetched)}
 
     prices = pd.concat(columns, axis=1)
     returns = prices.pct_change(fill_method=None).iloc[1:]

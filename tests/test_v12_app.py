@@ -48,7 +48,7 @@ def test_live_disabled_bootstrap_is_explicitly_usable_offline(app):
     app.config["LIVE_DATA_ENABLED"] = False
     _, boot, _ = start(app)
     assert boot["default_config"] == DEMO_CONFIG
-    assert {mode["id"] for mode in boot["data_modes"]} == {"demo", "csv"}
+    assert {mode["id"] for mode in boot["data_modes"]} == {"demo"}
 
 
 def test_existing_portfolio_is_not_replaced_with_new_preset(app):

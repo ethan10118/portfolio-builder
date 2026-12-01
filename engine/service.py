@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from engine.cashflows import run_ledger
-from engine.data import DataError, UnsupportedAssetError, load_monthly_data
+from engine.data import DataError, UnsupportedAssetError, load_monthly_data, provider_map
 from engine.exposure import build_exposure
 from engine.fixed_income import rate_scenarios, validate_duration_inputs
 from engine.metrics import drawdown_series, growth_index, historical_metrics
@@ -95,9 +95,7 @@ class AnalysisService:
         projection = simulate(values, config).to_dict()
         periods = pd.period_range(data.as_of.to_period("M"), periods=config.horizon_months + 1, freq="M")
         projection["dates"] = [data.as_of.date().isoformat()] + [p.end_time.date().isoformat() for p in periods[1:]]
-        warnings, profiles = [], {}
-        for symbol in config.symbols:
-            info = data.assets[symbol]
+        def fetch_profile(symbol):
             try:
                 profile = provider.profile(symbol)
                 if not isinstance(profile, dict):
@@ -105,9 +103,15 @@ class AnalysisService:
             except UnsupportedAssetError:
                 raise
             except DataError as exc:
-                profile = {}
-                warnings.append(f"{symbol}: exposure metadata unavailable. {exc}")
-            profiles[symbol] = {**asdict(info), "asset_class": "unknown", **profile}
+                return {}, f"{symbol}: exposure metadata unavailable. {exc}"
+            return profile, None
+
+        warnings, profiles = [], {}
+        fetched_profiles = provider_map(provider, fetch_profile, config.symbols)
+        for symbol, (profile, warning) in zip(config.symbols, fetched_profiles):
+            if warning:
+                warnings.append(warning)
+            profiles[symbol] = {**asdict(data.assets[symbol]), "asset_class": "unknown", **profile}
         exposure = build_exposure(config.positions, profiles)
         rates = rate_scenarios(config, profiles, durations)
         if synthetic:

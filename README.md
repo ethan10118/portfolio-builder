@@ -4,7 +4,7 @@
 
 **Author:** Ethan Gyetvai  
 **Course:** CS50x Final Project  
-**Version:** 1.3
+**Version:** 1.4
 
 ## Description
 
@@ -14,9 +14,9 @@ The application is built with Python and Flask, using NumPy and pandas for numer
 
 ## Features and workflow
 
-A new workspace opens in live Yahoo Finance mode with an illustrative allocation of 15 assets: 13 stocks and two Treasury bond ETFs. Users can search for investments by company name or ticker, add or remove securities, and assign their own weights. Portfolios support up to 40 selected assets, subject to simulation resource limits. Users can specify starting capital, recurring contributions, contribution frequency, rebalancing frequency, a historical window of 5, 10, or 15 years, and a future horizon of 1 to 10 years.
+A new local workspace opens in live Yahoo Finance mode with an illustrative allocation of 15 assets: 13 stocks and two Treasury bond ETFs. The public deployment configuration instead starts with a visibly labeled synthetic demonstration; market-data adapters can be configured separately after reviewing their access and display terms. Users can search available investments by company name or ticker, add or remove securities, and assign their own weights. Portfolios support up to 40 selected assets, subject to simulation resource limits. Users can specify starting capital, recurring contributions, contribution frequency, rebalancing frequency, a historical window of 5, 10, or 15 years, and a future horizon of 1 to 10 years.
 
-Clicking **Run analysis** retrieves the required data and calculates the results. Each portfolio has its own tab and configuration. Users can save portfolios locally and export results in CSV or JSON format. Changing the allocation or calculation settings clears previous results so that an outdated analysis is not mistaken for the current portfolio.
+Clicking **Run analysis** retrieves the required data and calculates the results. Each portfolio has its own tab and configuration. Users can save portfolios to the application's SQLite database and export results in CSV or JSON format. Saves belong to a browser workspace identified by a cookie, not an account; clearing cookies or switching browsers does not recover that workspace. Changing the allocation or calculation settings clears previous results so that an outdated analysis is not mistaken for the current portfolio.
 
 The dashboard displays annualized return (CAGR), cumulative return, annualized volatility, monthly maximum drawdown, and the Sharpe ratio. The holdings table includes individual security statistics on the same historical window. Additional visualizations show target allocations, known sector exposure, drawdowns, return correlations, and disclosed indirect holdings through ETFs. ETF constituents are distinguished from directly selected investments, and incomplete fund coverage remains explicitly identified.
 
@@ -49,6 +49,7 @@ Users can override the benchmark with an explicit effective annual risk-free rat
 | File or directory | Responsibility |
 | --- | --- |
 | `app.py` | Flask application, API routes, request handling, and interface delivery. |
+| `settings.py`, `serve.py` | Environment configuration, production checks and Waitress startup. |
 | `defaults.py` | Illustrative starter portfolios and default configuration. |
 | `storage.py` | SQLite portfolio persistence and browser-workspace association. |
 | `engine/portfolio.py` | Validates securities, allocations, settings, and simulation limits. |
@@ -71,6 +72,7 @@ Users can override the benchmark with an explicit effective annual risk-free rat
 | `tests/` | Automated tests for accounting, metrics, models, validation, providers, storage, and application routes. |
 | `docs/`, `METHODOLOGY.md` | Architecture, API, audit guidance, and detailed financial assumptions. |
 | `requirements.txt`, `pytest.ini` | Python dependencies and test configuration. |
+| `render.yaml`, `.python-version`, `.github/workflows/ci.yml` | Hosting blueprint, Python runtime selection and automated checks. |
 
 ## Installation and usage
 
@@ -81,7 +83,7 @@ Install Python 3.12 and open the project root (the directory containing `app.py`
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
+.\.venv\Scripts\python.exe serve.py
 ```
 
 ### macOS or Linux
@@ -89,14 +91,20 @@ py -3.12 -m venv .venv
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python app.py
+.venv/bin/python serve.py
 ```
 
 Open http://127.0.0.1:5000, review the starter allocation, and click **Run analysis**. Live requests may take time depending on provider availability and caching. Stop the server with Ctrl+C.
 
 For offline use, choose the synthetic demo data source and a compatible example such as **Balanced allocation**. Demo prices and holdings are invented teaching fixtures, not actual market observations. Custom adjusted-price CSV inputs are also supported; see [the CSV input guide](data/csv/README.md).
 
-FRED's public download endpoint does not require an API key. An optional `FRED_API_KEY` can be configured in a private `.env` file using `.env.example` as a template.
+An optional `FRED_API_KEY` can be configured in a private `.env` file using `.env.example` as a template. The provider can use FRED's public download endpoint without a key, but the applicable source terms still matter. Persistent FRED caching is disabled by default. See [Data sources and permissions](docs/DATA_SOURCES.md) before publishing provider-backed results.
+
+## Hosting
+
+Version 1.4 includes a production entry point and a single-instance Render blueprint with persistent SQLite storage, secure cookies, host validation, request/concurrency limits and a bounded cache. The public simulation budget is 12 million return cells (paths × future months × assets); the standalone engine's hard limit remains 24 million. These controls bound workload without changing the portfolio accounting or bootstrap method.
+
+Follow [the deployment guide](docs/DEPLOYMENT.md) to review the paid service configuration, deploy from GitHub, verify persistence and connect `portfolio.ethangyetvai.com`. Automatic deployments are initially disabled. The domain's root can later serve a personal website linking to the app. A successful local test suite does not replace checking the actual hosting environment, provider permissions and runtime memory.
 
 ## Testing
 
@@ -114,8 +122,10 @@ On macOS or Linux, use `.venv/bin/python -m pytest -q`. The tests cover determin
 - [Federal Reserve Economic Data (FRED)](https://fred.stlouisfed.org/) for historical Treasury yields, including [DGS3MO](https://fred.stlouisfed.org/series/DGS3MO).
 - [METHODOLOGY.md](METHODOLOGY.md) for formulas, assumptions, and detailed limitations.
 
-Portfolio Builder is an educational and research application, not a brokerage platform, investment recommendation, or guarantee of future results. The model is subject to historical-sample and survivorship bias. Taxes, transaction costs, withdrawals, and inflation-adjusted future wealth are outside the current scope. Market data and ETF disclosures can be incomplete. This release is intended for local use; public deployment requires further security, operational, and data-licensing review. Credentials, personal CSV files, local databases, and the virtual environment should not be committed to version control.
+Portfolio Builder is an educational and research application, not a brokerage platform, investment recommendation, or guarantee of future results. The model is subject to historical-sample and survivorship bias. Taxes, transaction costs, withdrawals, and inflation-adjusted future wealth are outside the current scope. Market data and ETF disclosures can be incomplete. Public deployment defaults to synthetic data because enabling a provider does not establish permission to redistribute its observations. Credentials, personal CSV files, local databases, and the virtual environment should not be committed to version control.
 
 ## Development and AI assistance
 
-I defined the project concept and requirements, directed feature selection and interface revisions, assembled and customized the application locally, worked through testing and troubleshooting, and recorded and edited the demonstration video. OpenAI's ChatGPT provided substantial assistance with architecture, generated substantial portions of theHTML, CSS, JavaScript, automated tests, and documentation, and assisted with debugging and subsequent version updates. This was not solely unaided implementation. 
+I defined the project concept and requirements, directed feature selection and interface revisions, assembled and customized the application locally, worked through testing and troubleshooting, and recorded and edited the demonstration video. OpenAI's ChatGPT provided substantial assistance with architecture, generated substantial portions of the HTML, CSS, JavaScript, automated tests, and documentation, and assisted with debugging and subsequent version updates. This was not solely unaided implementation.
+
+The v1.4 production preparation was also AI-assisted, including Python server/configuration changes, tests, deployment configuration and documentation. The changes are intended to be reviewed through the repository's pull-request workflow.

@@ -6,9 +6,8 @@
   <meta name="color-scheme" content="dark">
   <meta name="description" content="Build a portfolio, inspect its historical behavior, and explore transparent, model-conditioned outcomes.">
   <title>Portfolio Builder</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v='1.2') }}">
-  <script defer src="/vendor/plotly.min.js"></script>
-  <script defer src="{{ url_for('static', filename='js/app.js', v='1.2') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=version) }}">
+  <script defer src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to analysis</a>
@@ -110,19 +109,19 @@
         <details class="advanced-settings form-section">
           <summary>Model &amp; assumptions</summary>
           <p class="field-note">Joint block bootstrap. Historical months are sampled in blocks, with every asset kept together.</p>
-          <div class="field-grid"><div><label for="simulation-paths">Simulated paths</label><select id="simulation-paths" name="paths"><option value="1000">1,000</option><option value="4000">4,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select></div><div><label for="block-months">Block length</label><select id="block-months" name="block_months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></div></div>
+          <div class="field-grid"><div><label for="simulation-paths">Simulated paths</label><select id="simulation-paths" name="paths"><option value="200">200</option><option value="500">500</option><option value="1000">1,000</option><option value="4000">4,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select></div><div><label for="block-months">Block length</label><select id="block-months" name="block_months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></div></div>
           <p class="field-note" id="simulation-budget-note">Larger portfolios need more memory. Start with 4,000 paths.</p>
           <div class="field-grid"><div><label for="random-seed">Random seed</label><input id="random-seed" name="seed" type="number" min="0" max="4294967295" step="1" required></div><div><label for="end-month">End month <span class="optional">optional</span></label><input id="end-month" name="end_month" type="month"></div></div>
           <label class="spaced-label" for="risk-free-rate">Annual risk-free override <span class="optional">%</span></label>
           <input id="risk-free-rate" name="risk_free_rate" type="number" min="-99.99" max="100" step="0.01" placeholder="Blank: historical Treasury proxy" inputmode="decimal">
-          <p class="field-note">Leave blank for the historical 3-month Treasury yield-derived cash proxy. Enter a rate to use a constant effective annual assumption instead. If the proxy is unavailable, Sharpe is omitted.</p>
+          <p class="field-note" id="risk-free-note">Leave blank for the historical 3-month Treasury yield-derived cash proxy. Enter a rate to use a constant effective annual assumption instead. If the proxy is unavailable, Sharpe is omitted.</p>
           <button class="button button-quiet rates-history-link" id="open-rate-history" type="button">View Treasury yield history</button>
         </details>
 
         <div class="sidebar-actions">
           <button class="button button-primary run-button" id="run-analysis" type="submit"><span class="run-icon" aria-hidden="true">▶</span><span>Run analysis</span></button>
           <button class="button button-secondary" id="save-portfolio" type="button">Save portfolio</button>
-          <p class="field-note" id="save-status">Changes are local until saved.</p>
+          <p class="field-note" id="save-status">Save to restore this portfolio in this browser.</p>
         </div>
       </form>
     </aside>
@@ -133,7 +132,8 @@
         <div class="workspace-heading-actions"><span class="result-status" id="result-status">Ready to build</span><button class="button button-quiet" id="export-results" type="button" disabled>Export CSV</button><button class="button button-quiet" id="export-json" type="button" title="Export the complete displayed result, input return matrix, and model settings" disabled>Export JSON</button></div>
       </div>
 
-      <div class="source-banner" id="source-banner" hidden><span class="banner-icon" aria-hidden="true">i</span><p><strong>Synthetic demonstration.</strong> These prices and fund holdings are generated fixtures, not real historical market data. Choose Yahoo Finance or your own CSV data for market-based results.</p></div>
+      <div class="source-banner" id="source-banner" hidden><span class="banner-icon" aria-hidden="true">i</span><p><strong>Synthetic demonstration.</strong> <span id="synthetic-notice">These prices and fund holdings are generated fixtures, not real historical market data.</span></p></div>
+      <p class="field-note" id="fred-notice" hidden>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis. <a href="https://fred.stlouisfed.org/legal/" target="_blank" rel="noopener noreferrer">FRED terms of use</a>.</p>
       <div class="message-banner error-banner" id="error-banner" role="alert" hidden></div>
       <div class="message-banner migration-banner" id="migration-banner" hidden></div>
       <div class="message-banner stale-banner" id="stale-banner" hidden>Settings have changed. Previous results have been cleared. Run analysis to calculate this allocation.</div>

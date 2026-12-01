@@ -42,6 +42,10 @@ def _reject_known_leverage(symbol, name):
 
 
 class YahooProvider:
+    # Each call constructs its own ticker; independent symbols can be fetched
+    # together. The service caps this opt-in at three outstanding requests.
+    parallel_requests = 3
+
     def fetch(self, symbol: str, start: date, end: date) -> AssetHistory:
         symbol = normalize_symbols([symbol])[0]
         # Keep the import here so offline engine tests need no Yahoo connection.
@@ -146,6 +150,9 @@ class YahooProvider:
         symbol = normalize_symbols([symbol])[0]
         ticker = yf.Ticker(symbol)
         try:
+            # yfinance 0.2.66 does not expose a timeout on get_info/funds_data.
+            # Its underlying JSON requests have a finite 30-second timeout;
+            # several requests/retries may occur, so this is not a total deadline.
             info = ticker.get_info()
         except Exception as exc:
             raise DataError(f"{symbol}: Yahoo profile is unavailable; portfolio return calculations can still run.") from exc

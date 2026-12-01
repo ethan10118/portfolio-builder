@@ -15,6 +15,9 @@ fund's strategy. Users must understand the products they select.
 Three providers share the same interface: live Yahoo Finance, local CSV files,
 and a fixed synthetic demo. Demo prices and exposure weights are invented
 teaching fixtures. Real ticker labels do not make them actual market history.
+The public deployment starts in synthetic mode; local development retains
+the live adapter. Provider availability is a deployment setting, separate from
+the validity of the financial calculations and the right to display source data.
 
 Yahoo history requests `auto_adjust=True`. Return calculations use adjusted
 close ratios, consistent with [Yahoo's split and dividend adjustment
@@ -34,6 +37,9 @@ choose another window or asset. Positive prices imply simple returns above
 Price/profile cache entries expire after 24 hours and search entries after
 15 minutes. Expired data never silently substitute for a failed request.
 Original retrieval timestamps remain attached to cached observations.
+The cache has entry and payload budgets and removes expired/old entries as
+needed. FRED caching is disabled by default; see
+[data-source terms and availability](docs/DATA_SOURCES.md).
 
 ## Holdings and contributions
 
@@ -77,9 +83,32 @@ economic effect.
 | Maximum drawdown | Minimum of `G[t] / running_max(G)[t] - 1`, including initial `G=1` |
 | Sharpe | Mean monthly excess return divided by its sample standard deviation, multiplied by `sqrt(12)` |
 
-Sharpe is omitted unless the user supplies a constant annual **effective**
-risk-free assumption. Its monthly equivalent is `(1 + annual_rate) ** (1/12) - 1`.
-This assumption is not a measured historical Treasury investment return.
+One benchmark is shared by the portfolio and every selected asset over the
+same aligned months. With an explicit constant annual **effective** risk-free
+assumption, its monthly equivalent is `(1 + annual_rate) ** (1/12) - 1`.
+An explicitly entered zero is a valid manual assumption. It is not a measured
+historical Treasury investment return.
+
+For nonsynthetic data, automatic mode can use FRED's DGS3MO three-month
+Treasury constant-maturity quote when that provider is enabled. For each
+monthly price interval, the engine chooses the latest valid observation on or
+before the previous price date, with a maximum age of seven calendar days.
+It divides the annual percentage quote by 100 and multiplies by a simple
+ACT/ACT calendar-year fraction: actual days in each calendar year divided by
+365 or 366, summed across years. The interval includes its starting date and
+excludes its ending date. The selected quote stays constant within the month.
+This is a **yield-derived cash proxy**, not a realized Treasury-bill total
+return or an executable roll strategy.
+
+Automatic mode uses the latest available source vintage. The observation-date
+cutoff prevents selecting a later observation, but does not establish what had
+actually been published at a historical decision time. Missing or stale
+benchmark coverage disables automatic Sharpe for the analysis; it is never
+filled with zero or backfilled from the future. Synthetic histories require
+an explicit manual assumption to illustrate Sharpe. When FRED is disabled,
+the manual assumption remains available. Benchmark observations, conversion
+conventions and a separate SHA-256 fingerprint are returned with the result.
+
 Undefined ratios, including zero excess-return volatility, are reported as
 unavailable. The differential-return definition follows
 [William Sharpe's explanation](https://stanford.edu/~wfsharpe/art/sr/SR.htm).
@@ -93,10 +122,20 @@ The first model is a joint, non-circular moving-block bootstrap. It samples
 contiguous historical rows with replacement and retains all asset columns
 together. This preserves contemporaneous dependence and serial behavior within
 a block; dependence across newly joined block boundaries is not preserved.
-The default is three-month blocks, 10,000 paths, and seed 42. These are transparent
-settings, not statistically calibrated forecasts. At least 60 aligned monthly
+Defaults are three-month blocks and seed 42, with 4,000 paths for the 15-asset
+live starter and 10,000 paths for the five-asset synthetic starter. These are
+transparent settings, not statistically calibrated forecasts. At least 60 aligned monthly
 returns are required. A fixed seed reproduces the result for unchanged inputs
 and software; the result bundle records the input matrix and its SHA-256 hash.
+
+Future horizons are capped at ten years. The engine's hard workload cap is
+24 million return cells, where cells = paths × future months × selected assets.
+The public application defaults to a smaller 12-million-cell budget. Requests
+over the installed budget are rejected; the requested simulation is not
+silently shortened or computed on fewer assets. These are operational limits,
+not statistical confidence guarantees. Fresh starter presets choose a supported
+path count within the installed budget. Existing saved settings are preserved;
+the user must select a compatible path count or portfolio before analysis.
 
 The shared ledger turns generated returns into wealth. Percentiles are computed
 at each date, including the initial point. A sequence of marginal medians need
@@ -173,8 +212,11 @@ not assumed immune. Stale duration dates receive a warning. Individual bond
 ladders and promised maturity payouts are not modeled.
 
 Optional [FRED observations](https://fred.stlouisfed.org/docs/api/fred/series_observations.html)
-provide nominal yields, real yields, and CPI context only. They use the latest
-available data vintage, not historical publication-time information. Source
-availability and redistribution rights require review before public hosting;
-the [yfinance documentation](https://ranaroussi.github.io/yfinance/) describes
-the independent wrapper used here.
+provide nominal/real yield comparisons, CPI context and the explicitly defined
+Sharpe cash proxy above. The comparison offers 5-, 10- and 15-year windows;
+nominal Treasury quotes and the ten-year real yield remain separately labeled.
+These rates are not treated as bond investment-return histories. The provider
+uses the latest available data vintage, not historical publication-time
+information. The public configuration disables FRED until the operator
+chooses to enable it after reviewing source terms and application notices.
+See [data sources and permissions](docs/DATA_SOURCES.md).

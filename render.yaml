@@ -1,0 +1,42 @@
+# Review the paid compute and disk charges in Render before creating this service.
+# This prepares a deployment; committing it does not purchase or deploy anything.
+services:
+  - type: web
+    name: portfolio-builder
+    runtime: python
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: "off"
+    buildCommand: python -m pip install -r requirements.txt
+    startCommand: python serve.py
+    healthCheckPath: /health
+    disk:
+      name: portfolio-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: INSTANCE_PATH
+        value: /var/data/portfolio-builder
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRUSTED_HOSTS
+        value: portfolio.ethangyetvai.com
+      # Render supplies RENDER_EXTERNAL_HOSTNAME and PORT automatically.
+      # Wildcard trust is appropriate only for Render's isolated proxy ingress.
+      - key: TRUSTED_PROXY
+        value: "*"
+      - key: LIVE_DATA_ENABLED
+        value: "0"
+      - key: FRED_ENABLED
+        value: "0"
+      - key: FRED_CACHE_ENABLED
+        value: "0"
+      - key: MAX_SIMULATION_CELLS
+        value: "12000000"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"

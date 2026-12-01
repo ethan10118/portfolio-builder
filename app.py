@@ -1,95 +1,108 @@
 """Flask delivery layer. The financial engine is independently importable."""
 
 import argparse
+from contextlib import closing, contextmanager
 from copy import deepcopy
 import csv
-from datetime import timedelta
 import io
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import threading
 from uuid import uuid4
 
-from dotenv import load_dotenv
-from flask import Flask, Response, jsonify, render_template, request, send_file, session
-from werkzeug.exceptions import HTTPException
+from flask import Flask, Response, jsonify, render_template, request, session
+from werkzeug.exceptions import HTTPException, TooManyRequests
 
+from assets import serve_plotly_bundle
 from defaults import DEFAULT_CONFIG, DEMO_CONFIG, examples
 from engine.cache import CachedProvider, SQLiteCache
 from engine.data import DataError
 from engine.fixed_income import DurationError
-from engine.portfolio import ConfigError, MAX_HORIZON_YEARS, MAX_POSITIONS, MAX_RETURN_CELLS
+from engine.portfolio import ConfigError, MAX_HORIZON_YEARS, MAX_POSITIONS
 from engine.providers.csv import CSVProvider
 from engine.providers.demo import DEMO_END_MONTH, DemoProvider
 from engine.providers.fred import FredProvider
 from engine.providers.yahoo import YahooProvider
-from engine.service import AnalysisService, canonical_payload
+from engine.service import AnalysisService, canonical_payload, validate_payload
+from runtime_limits import RequestLimiter
+from settings import app_settings
 from storage import PortfolioStore, StoreError
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.2.0"
+VERSION = "1.4.0"
 
 
-def _secret(instance_path):
-    supplied = os.getenv("SECRET_KEY")
-    if supplied:
-        return supplied
-    path = Path(instance_path) / "session.key"
-    try:
-        with path.open("x") as file:
-            file.write(secrets.token_hex(32))
-        path.chmod(0o600)
-    except FileExistsError:
-        pass
-    return path.read_text().strip()
+class DisabledFredProvider:
+    """An explicit unavailable benchmark; it never makes an HTTP request."""
+
+    def series(self, *args, **kwargs):
+        raise DataError("Historical Treasury rates are disabled on this installation. Enter a manual risk-free assumption to calculate Sharpe.")
 
 
 def create_app(test_config=None):
-    load_dotenv(ROOT / ".env")
-    app = Flask(__name__, instance_path=str(ROOT / "instance"))
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-    app.config.from_mapping(
-        SECRET_KEY=_secret(app.instance_path),
-        DATABASE=str(Path(app.instance_path) / "portfolio_builder.sqlite3"),
-        CSV_DIRECTORY=os.getenv("CSV_DIRECTORY", str(ROOT / "data" / "user")),
-        LIVE_DATA_ENABLED=os.getenv("LIVE_DATA_ENABLED", "1") == "1",
-        FRED_API_KEY=os.getenv("FRED_API_KEY"),
-        TEMPLATES_AUTO_RELOAD=True,
-        SESSION_COOKIE_NAME="portfolio_builder_session",
-        SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "0") == "1",
-        PERMANENT_SESSION_LIFETIME=timedelta(days=180), MAX_CONTENT_LENGTH=64 * 1024,
-    )
-    if test_config:
-        app.config.update(test_config)
+    settings = app_settings(ROOT, test_config)
+    app = Flask(__name__, instance_path=settings["INSTANCE_PATH"])
+    app.config.from_mapping(settings)
     store = PortfolioStore(app.config["DATABASE"])
     cache = SQLiteCache(app.config["DATABASE"])
     providers = {"demo": DemoProvider(), "live": CachedProvider(YahooProvider(), cache, namespace="yahoo")}
 
     def provider_for_mode(mode):
+        if mode == "live" and not app.config["LIVE_DATA_ENABLED"]:
+            raise DataError("Live data is disabled on this installation. Choose the demo or CSV source.")
         custom = app.config.get("PROVIDERS")
         if custom and mode in custom:
             return custom[mode]
         if mode == "csv":
             return CSVProvider(app.config["CSV_DIRECTORY"])
-        if mode == "live" and not app.config["LIVE_DATA_ENABLED"]:
-            raise DataError("Live data is disabled on this installation. Choose the demo or CSV source.")
         if mode not in providers:
             raise ConfigError("Select demo, live or csv data.")
         return providers[mode]
 
-    fred = app.config.get("FRED_PROVIDER") or FredProvider(api_key=app.config["FRED_API_KEY"], cache=cache)
+    fred = DisabledFredProvider()
+    if app.config["FRED_ENABLED"]:
+        fred = app.config.get("FRED_PROVIDER") or FredProvider(
+            api_key=app.config["FRED_API_KEY"],
+            cache=cache if app.config["FRED_CACHE_ENABLED"] else None,
+        )
     service = AnalysisService(provider_for_mode, DEMO_END_MONTH, risk_free_provider=fred)
     app.extensions["portfolio_service"] = service
     app.extensions["portfolio_store"] = store
     app.extensions["fred_provider"] = fred
     analysis_slot = threading.BoundedSemaphore(1)
+    provider_slots = threading.BoundedSemaphore(2)
+    limiter = RequestLimiter(app.config.get("RATE_LIMITS"))
+    app.extensions["request_limiter"] = limiter
+    app.extensions["analysis_slot"] = analysis_slot
+    app.extensions["provider_slots"] = provider_slots
+
+    @contextmanager
+    def provider_slot():
+        if not provider_slots.acquire(blocking=False):
+            raise TooManyRequests("Data lookups are busy. Please try again in a moment.", retry_after=2)
+        try:
+            yield
+        finally:
+            provider_slots.release()
 
     @app.before_request
     def browser_workspace_and_csrf():
         if request.path.startswith("/api/"):
+            if app.config["RATE_LIMIT_ENABLED"]:
+                category = {
+                    "analyze": "analysis", "export_csv": "analysis", "search": "search",
+                    "macro": "rates", "rate_history": "rates",
+                    "save_portfolio": "save", "delete_portfolio": "save",
+                }.get(request.endpoint)
+                for budget in ("api", category):
+                    if budget is None:
+                        continue
+                    retry = limiter.allow(request.remote_addr or "unknown", budget)
+                    if retry:
+                        raise TooManyRequests("Too many requests. Please wait before trying again.", retry_after=retry)
             if "workspace_id" not in session:
                 session["workspace_id"] = str(uuid4())
                 session["csrf_token"] = secrets.token_urlsafe(32)
@@ -101,15 +114,18 @@ def create_app(test_config=None):
 
     @app.after_request
     def response_headers(response):
-        if request.path.startswith("/api/"):
+        if request.path.startswith("/api/") or request.path in {"/", "/health"}:
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; "
-            "object-src 'none'; base-uri 'self'; form-action 'self'"
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         )
+        response.headers["X-Frame-Options"] = "DENY"
+        if app.config["PRODUCTION"]:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.errorhandler(ConfigError)
@@ -124,21 +140,44 @@ def create_app(test_config=None):
 
     @app.errorhandler(HTTPException)
     def http_error(error):
-        return jsonify(error=error.description), error.code
+        response = jsonify(error=error.description)
+        response.status_code = error.code
+        if isinstance(error, TooManyRequests) and error.retry_after is not None:
+            response.headers["Retry-After"] = str(error.retry_after)
+        return response
+
+    @app.errorhandler(Exception)
+    def unexpected_error(error):
+        app.logger.exception("An application request failed.")
+        return jsonify(error="The server could not complete this request. Please try again later."), 500
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", version=VERSION)
 
     @app.get("/health")
     def health():
+        try:
+            # mode=ro avoids accidentally recreating a missing persistent DB.
+            uri = Path(app.config["DATABASE"]).resolve().as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=1)) as connection:
+                connection.execute("SELECT id FROM portfolios LIMIT 1").fetchone()
+        except sqlite3.Error:
+            app.logger.exception("Database health check failed.")
+            return jsonify(status="unavailable", version=VERSION), 503
         return jsonify(status="ok", version=VERSION)
 
     @app.get("/vendor/plotly.min.js")
     def plotly_bundle():
-        import plotly
-        path = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
-        return send_file(path, mimetype="text/javascript", max_age=86400)
+        return serve_plotly_bundle()
+
+    def fresh_preset(config):
+        """Fit new examples to this host without rewriting saved user choices."""
+        result = deepcopy(config)
+        cells_per_path = len(result["positions"]) * result["horizon_years"] * 12
+        allowed = min(result["paths"], app.config["MAX_SIMULATION_CELLS"] // cells_per_path)
+        result["paths"] = max(paths for paths in (200, 500, 1000, 4000, 5000, 10000) if paths <= allowed)
+        return result
 
     @app.get("/api/bootstrap")
     def bootstrap():
@@ -146,7 +185,15 @@ def create_app(test_config=None):
         if app.config["LIVE_DATA_ENABLED"]:
             modes.append({"id": "live", "label": "Live Yahoo Finance"})
         modes.append({"id": "demo", "label": "Synthetic demo"})
-        modes.append({"id": "csv", "label": "Local CSV dataset"})
+        csv_enabled = bool(app.config.get("PROVIDERS", {}).get("csv"))
+        if not csv_enabled:
+            try:
+                CSVProvider(app.config["CSV_DIRECTORY"])
+                csv_enabled = True
+            except DataError:
+                pass
+        if csv_enabled:
+            modes.append({"id": "csv", "label": "Configured CSV dataset"})
         mode = "live" if app.config["LIVE_DATA_ENABLED"] else "demo"
         default = DEFAULT_CONFIG if mode == "live" else DEMO_CONFIG
         portfolios = store.list(session["workspace_id"])
@@ -160,14 +207,18 @@ def create_app(test_config=None):
                     f"The saved {horizon}-year future horizon was set to the new "
                     f"{MAX_HORIZON_YEARS}-year maximum. Save to retain this change."
                 )
-        return jsonify(version=VERSION, data_modes=modes, default_config=deepcopy(default),
-                       demo_config=deepcopy(DEMO_CONFIG),
-                       examples=examples(mode), portfolios=portfolios,
+        return jsonify(version=VERSION, data_modes=modes, default_config=fresh_preset(default),
+                       demo_config=fresh_preset(DEMO_CONFIG),
+                       examples=[{**item, "config": fresh_preset(item["config"])} for item in examples(mode)],
+                       portfolios=portfolios,
                        csrf_token=session["csrf_token"], demo_end_month=DEMO_END_MONTH,
                        limits={"assets": MAX_POSITIONS, "paths": 10000, "portfolios": 20,
-                               "horizon_years": MAX_HORIZON_YEARS, "return_cells": MAX_RETURN_CELLS},
-                       risk_free_auto=True,
-                       fred_configured=bool(app.config["FRED_API_KEY"]))
+                               "horizon_years": MAX_HORIZON_YEARS,
+                               "return_cells": app.config["MAX_SIMULATION_CELLS"]},
+                       risk_free_auto=app.config["FRED_ENABLED"],
+                       fred_enabled=app.config["FRED_ENABLED"],
+                       production=app.config["PRODUCTION"], csv_enabled=csv_enabled,
+                       fred_configured=app.config["FRED_ENABLED"] and bool(app.config["FRED_API_KEY"]))
 
     @app.get("/api/search")
     def search():
@@ -175,16 +226,22 @@ def create_app(test_config=None):
         if not 1 <= len(query) <= 80:
             raise ConfigError("Search using 1 to 80 characters of a ticker or name.")
         provider = provider_for_mode(request.args.get("mode", "demo"))
-        return jsonify(results=provider.search(query), warnings=[])
+        with provider_slot():
+            return jsonify(results=provider.search(query), warnings=[])
 
     def analyze_request():
         if not request.is_json:
             raise ConfigError("Send a JSON portfolio configuration.")
+        payload = request.get_json()
+        config, _ = validate_payload(payload)
+        if config.paths * config.horizon_months * len(config.positions) > app.config["MAX_SIMULATION_CELLS"]:
+            allowed = app.config["MAX_SIMULATION_CELLS"] // (config.horizon_months * len(config.positions))
+            raise ConfigError(f"This server allows at most {allowed:,} paths for this portfolio and horizon. Reduce the path count or the number of positions.")
         if not analysis_slot.acquire(blocking=False):
-            return None
+            raise TooManyRequests("Another calculation is running. Please try again in a moment.", retry_after=3)
         try:
             try:
-                return service.analyze(request.get_json())
+                return service.analyze(payload)
             except (DataError, ConfigError, DurationError):
                 raise
             except (ValueError, FloatingPointError) as exc:
@@ -195,8 +252,6 @@ def create_app(test_config=None):
     @app.post("/api/analyze")
     def analyze():
         result = analyze_request()
-        if result is None:
-            return jsonify(error="Another calculation is running. Please try again in a moment."), 429
         return jsonify(result)
 
     @app.post("/api/portfolios")
@@ -216,7 +271,10 @@ def create_app(test_config=None):
 
     @app.get("/api/macro")
     def macro():
-        context = fred.context()
+        if not app.config["FRED_ENABLED"]:
+            return jsonify(error="Historical Treasury rates are disabled on this installation.", available=False), 503
+        with provider_slot():
+            context = fred.context()
         series = [{"series_id": item["series_id"], "label": item["name"], "value": item["latest"]["value"],
                    "units": item["units"], "date": item["latest"]["date"],
                    "source": item["source"], "retrieved_at": item["retrieved_at"]}
@@ -228,13 +286,14 @@ def create_app(test_config=None):
         years = request.args.get("years", "15")
         if years not in {"5", "10", "15"}:
             raise ConfigError("Treasury history must be 5, 10 or 15 years.")
-        return jsonify(fred.rate_history(years=int(years), end=request.args.get("end")))
+        if not app.config["FRED_ENABLED"]:
+            return jsonify(error="Historical Treasury rates are disabled on this installation.", available=False), 503
+        with provider_slot():
+            return jsonify(fred.rate_history(years=int(years), end=request.args.get("end")))
 
     @app.post("/api/export")
     def export_csv():
         result = analyze_request()
-        if result is None:
-            return jsonify(error="Another calculation is running. Try again in a moment."), 429
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow(["data_mode", result["config"]["data_mode"], "input_sha256", result["input_snapshot"]["sha256"]])

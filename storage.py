@@ -1,5 +1,6 @@
 """Small SQLite workspace store. Browser workspaces never share portfolios."""
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -12,7 +13,10 @@ class StoreError(ValueError):
 
 
 class PortfolioStore:
-    def __init__(self, path):
+    def __init__(self, path, *, max_total=5000):
+        if type(max_total) is not int or max_total < 1:
+            raise ValueError("max_total must be a positive integer.")
+        self.max_total = max_total
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
@@ -27,10 +31,15 @@ class PortfolioStore:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS portfolio_owner ON portfolios(owner)")
 
+    @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
-        return db
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     @staticmethod
     def record(row):
@@ -47,10 +56,14 @@ class PortfolioStore:
             raise StoreError("Give the portfolio a name of 1 to 60 characters.")
         if portfolio_id is not None and (not isinstance(portfolio_id, str) or len(portfolio_id) > 64):
             raise StoreError("Invalid portfolio identifier.")
+        if not isinstance(config, dict):
+            raise StoreError("Send a portfolio configuration object.")
         name = name.strip()
         config = {**config, "name": name}
         timestamp = datetime.now(timezone.utc).isoformat()
         payload = json.dumps(config, allow_nan=False)
+        if len(payload.encode("utf-8")) > 64 * 1024:
+            raise StoreError("This portfolio is too large to save.")
         with self.connect() as db:
             # A transaction serializes the count check and insertion.
             db.execute("BEGIN IMMEDIATE")
@@ -65,6 +78,9 @@ class PortfolioStore:
                 count = db.execute("SELECT COUNT(*) FROM portfolios WHERE owner=?", (owner,)).fetchone()[0]
                 if count >= 20:
                     raise StoreError("A workspace can save at most 20 portfolios. Close one before saving another.")
+                total = db.execute("SELECT COUNT(*) FROM portfolios").fetchone()[0]
+                if total >= self.max_total:
+                    raise StoreError("Saved portfolio storage is full. Existing portfolios can still be edited or deleted; export your result to keep a copy.")
                 portfolio_id = str(uuid4())
                 db.execute("INSERT INTO portfolios VALUES (?, ?, ?, ?, ?)",
                            (portfolio_id, owner, name, payload, timestamp))

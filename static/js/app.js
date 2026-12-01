@@ -46,9 +46,37 @@
       headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrf, ...options.headers },
     });
     let payload;
-    try { payload = await response.json(); } catch (_) { throw new Error("The server returned an unreadable response. Check the application terminal."); }
-    if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+    try { payload = await response.json(); } catch (_) { throw new Error("The server could not complete the request. Please try again in a moment."); }
+    if (!response.ok) {
+      const delay = Number(response.headers.get("Retry-After"));
+      const retry = response.status === 429 && Number.isFinite(delay) && delay > 0
+        ? ` Try again in about ${Math.ceil(delay)} seconds.` : "";
+      throw new Error((payload.error || `Request failed (${response.status}).`) + retry);
+    }
     return payload;
+  }
+
+  let chartLibraryPromise = null;
+  function loadChartLibrary() {
+    if (window.Plotly) return Promise.resolve();
+    if (!chartLibraryPromise) {
+      chartLibraryPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = `/vendor/plotly.min.js?v=${encodeURIComponent(state.bootstrap?.version || "1.4.0")}`;
+        script.async = true;
+        let timer;
+        const fail = () => {
+          clearTimeout(timer);
+          script.remove();
+          reject(new Error("The chart library could not load. Check your connection, then run the analysis again."));
+        };
+        script.onload = () => { clearTimeout(timer); window.Plotly ? resolve() : fail(); };
+        script.onerror = fail;
+        timer = setTimeout(fail, 30000);
+        document.head.append(script);
+      }).catch((error) => { chartLibraryPromise = null; throw error; });
+    }
+    return chartLibraryPromise;
   }
 
   function makeTab(config, id = null, saved = false) {
@@ -135,7 +163,9 @@
     config.name = `Portfolio ${state.tabs.length + 1}`;
     config.positions = [];
     config.duration_inputs = [];
-    config.data_mode = activeTab()?.config.data_mode || "demo";
+    const previousMode = activeTab()?.config.data_mode;
+    config.data_mode = state.bootstrap.data_modes.some((mode) => mode.id === previousMode)
+      ? previousMode : state.bootstrap.default_config.data_mode;
     config.end_month = null;
     const tab = makeTab(config);
     state.tabs.push(tab);
@@ -166,6 +196,14 @@
     const tab = activeTab();
     if (!tab) return;
     const config = tab.config;
+    $("data-mode").querySelectorAll("[data-unavailable]").forEach((option) => option.remove());
+    if (!state.bootstrap.data_modes.some((mode) => mode.id === config.data_mode)) {
+      const option = el("option", "", `${config.data_mode} (unavailable on this installation)`);
+      option.value = config.data_mode;
+      option.disabled = true;
+      option.dataset.unavailable = "true";
+      $("data-mode").append(option);
+    }
     const fields = {
       "data-mode": config.data_mode, "initial-capital": config.initial_capital,
       "contribution-amount": config.contribution_amount, "contribution-frequency": config.contribution_frequency,
@@ -198,7 +236,18 @@
       live: "Yahoo Finance adjusted history. Availability and coverage are checked on each run.",
       csv: "Reads your configured local CSV directory. Every asset needs complete adjusted-price history.",
     };
-    $("source-note").textContent = notes[mode] || "";
+    const available = state.bootstrap.data_modes.some((item) => item.id === mode);
+    $("source-note").textContent = available ? notes[mode] || ""
+      : "This saved portfolio's data source is unavailable here. Your settings are preserved; select an available source before running.";
+    $("synthetic-notice").textContent = "These prices and fund holdings are generated fixtures, not real historical market data."
+      + (state.bootstrap.data_modes.some((item) => item.id !== "demo") ? " Select an available market-data source for historical market results." : " This installation provides a demonstration of the portfolio tools.");
+    const automatic = state.bootstrap.fred_enabled !== false && mode !== "demo";
+    $("risk-free-rate").placeholder = automatic ? "Blank: historical Treasury proxy" : "Enter an annual rate for Sharpe";
+    $("risk-free-note").textContent = automatic
+      ? "Leave blank for the historical 3-month Treasury yield-derived cash proxy. Enter a rate to use a constant effective annual assumption instead. If the proxy is unavailable, Sharpe is omitted."
+      : mode === "demo"
+        ? "Synthetic data has no historical Treasury benchmark. Enter an annual rate to illustrate Sharpe under that assumption, or leave blank to omit it."
+        : "Automatic Treasury data is unavailable on this installation. Enter an annual rate for a constant-assumption Sharpe ratio, or leave blank to omit it.";
   }
 
   function renderStatus() {
@@ -220,12 +269,12 @@
       $("result-status").textContent = "Results up to date";
       $("result-status").classList.add("current");
     } else $("result-status").textContent = "Ready to build";
-    $("run-analysis").disabled = tab.running;
+    $("run-analysis").disabled = tab.running || !state.bootstrap.data_modes.some((mode) => mode.id === tab.config.data_mode);
     $("run-analysis").classList.toggle("running", tab.running);
     $("run-analysis").lastElementChild.textContent = tab.running ? "Running analysis…" : "Run analysis";
     $("save-portfolio").disabled = Boolean(tab.saving);
     $("save-portfolio").textContent = tab.saving ? "Saving…" : "Save portfolio";
-    $("save-status").textContent = tab.dirty ? "Unsaved changes" : tab.saved ? "Saved to this local workspace" : "Save to restore this portfolio later";
+    $("save-status").textContent = tab.dirty ? "Unsaved changes" : tab.saved ? "Saved for this browser. Clearing cookies loses access." : "Save to restore this portfolio in this browser";
     $("stale-banner").hidden = !tab.needsRun || tab.running;
     $("migration-banner").hidden = !tab.migrationNote;
     $("migration-banner").textContent = tab.migrationNote || "";
@@ -397,7 +446,7 @@
       $("asset-search").setAttribute("aria-expanded", String(!results.hidden));
       $("search-status").textContent = data.warnings?.join(" ") || (results.childElementCount
         ? "Choose a matching security. Use ↑ / ↓ and Enter, or click."
-        : tab.config.data_mode === "demo" ? "No match in the nine-asset demo. Use Live Yahoo Finance to search other companies."
+        : tab.config.data_mode === "demo" ? "No match in the nine-asset demonstration dataset."
         : tab.config.data_mode === "csv" ? "No match in your configured CSV dataset."
         : "No matching security returned. Try its ticker or a more specific company name.");
     } catch (error) {
@@ -469,6 +518,8 @@
     tab.running = true;
     tab.error = null;
     renderStatus();
+    // Load charts alongside the calculation, without delaying the initial editor.
+    void loadChartLibrary().catch(() => {});
     try {
       const result = await api("/api/analyze", { method: "POST", body: JSON.stringify(config) });
       if (!state.tabs.includes(tab) || request !== tab.request) return;
@@ -598,6 +649,8 @@
     if (!node || !job || node.getBoundingClientRect().width < 1 || node.closest("[hidden]")) return;
     chartBusy.add(id);
     try {
+      await loadChartLibrary();
+      if (chartJobs.get(id) !== job || node.closest("[hidden]")) return;
       const width = Math.floor(node.getBoundingClientRect().width);
       const height = Math.round(node.getBoundingClientRect().height);
       await Plotly.react(node, job.traces, { ...job.layout, width, height }, plotConfig);
@@ -631,7 +684,7 @@
 
   function plot(id, traces, layout) {
     const node = $(id);
-    if (!window.Plotly) { node.replaceChildren(el("p", "inline-empty", "The local chart library could not load. Check that Plotly is installed, then refresh.")); return; }
+    if (!window.Plotly) node.replaceChildren(el("p", "inline-empty", "Loading chart…"));
     if (!chartJobs.has(id)) chartObserver?.observe(node);
     chartJobs.set(id, { traces, layout });
     drawChart(id);
@@ -1121,7 +1174,8 @@
   }
 
   async function loadRateHistory() {
-    if (state.rateHistoryLoading) return;
+    if (state.rateHistoryLoading || state.bootstrap.fred_enabled === false) return;
+    void loadChartLibrary().catch(() => {});
     const years = Number($("rate-history-years").value);
     state.rateHistoryLoading = true;
     $("load-rate-history").disabled = true;
@@ -1421,7 +1475,11 @@
       const bootstrap = await api("/api/bootstrap");
       state.bootstrap = bootstrap;
       state.csrf = bootstrap.csrf_token;
-      $("version-label").textContent = bootstrap.version ? `v${bootstrap.version} · Interface 1.2` : "Interface 1.2";
+      $("version-label").textContent = bootstrap.version ? `v${bootstrap.version}` : "Portfolio Builder";
+      const fredEnabled = bootstrap.fred_enabled !== false;
+      $("treasury-history-section").hidden = !fredEnabled;
+      $("fred-notice").hidden = !fredEnabled;
+      $("open-rate-history").hidden = !fredEnabled;
       $("data-mode").replaceChildren(...bootstrap.data_modes.map((mode) => { const option = el("option", "", mode.label); option.value = mode.id; return option; }));
       bootstrap.examples.forEach((example, index) => { const option = el("option", "", example.name); option.value = String(index); $("example-select").append(option); });
       state.tabs = (bootstrap.portfolios || []).map((saved) => {

@@ -1,0 +1,121 @@
+# Portfolio Builder
+
+#### Video Demo: https://www.youtube.com/watch?v=S--F2JCmTyw
+
+**Author:** Ethan Gyetvai  
+**Course:** CS50x Final Project  
+**Version:** 1.3
+
+## Description
+
+Portfolio Builder is an interactive investment analysis application that combines finance, statistics, and computer science. As a finance student at the University of Scranton, I wanted to explore how software could make portfolio construction, historical performance analysis, and investment risk easier to understand. Rather than presenting a single forecast of future wealth, the application lets users construct their own portfolios, examine historical behavior, and visualize a distribution of possible future outcomes under explicit assumptions.
+
+The application is built with Python and Flask, using NumPy and pandas for numerical calculations, SQLite for local persistence and caching, and HTML, CSS, JavaScript, and Plotly for the interface. The calculation engine is separate from the web interface so that its financial logic can be tested and used independently.
+
+## Features and workflow
+
+A new workspace opens in live Yahoo Finance mode with an illustrative allocation of 15 assets: 13 stocks and two Treasury bond ETFs. Users can search for investments by company name or ticker, add or remove securities, and assign their own weights. Portfolios support up to 40 selected assets, subject to simulation resource limits. Users can specify starting capital, recurring contributions, contribution frequency, rebalancing frequency, a historical window of 5, 10, or 15 years, and a future horizon of 1 to 10 years.
+
+Clicking **Run analysis** retrieves the required data and calculates the results. Each portfolio has its own tab and configuration. Users can save portfolios locally and export results in CSV or JSON format. Changing the allocation or calculation settings clears previous results so that an outdated analysis is not mistaken for the current portfolio.
+
+The dashboard displays annualized return (CAGR), cumulative return, annualized volatility, monthly maximum drawdown, and the Sharpe ratio. The holdings table includes individual security statistics on the same historical window. Additional visualizations show target allocations, known sector exposure, drawdowns, return correlations, and disclosed indirect holdings through ETFs. ETF constituents are distinguished from directly selected investments, and incomplete fund coverage remains explicitly identified.
+
+The main chart connects normalized historical performance with simulated future wealth. Users can switch between percentile bands and a probability-mass distribution surface, choose linear or logarithmic scaling, select historical asset lines, and inspect the full simulated range. Historical indices meet at 100 at the common data anchor by construction. The future starts at the user's initial capital, not the historical portfolio's ending value.
+
+## Financial methodology and design decisions
+
+### Historical data and portfolio accounting
+
+Historical returns are calculated from adjusted prices at common completed month-end trading sessions. Adjusted prices serve as a total-return proxy and avoid counting distributions twice. Missing required observations produce an explicit error rather than fabricated prices or silently shortened histories.
+
+A shared accounting engine updates each holding by its monthly return, adds any scheduled contribution at target weights, and then rebalances if required. Using the same accounting rules for historical analysis and future simulations reduces inconsistencies between the two. Investment performance is measured separately from deposits using a time-weighted return index. Monthly observations make analysis manageable but may miss intramonth drawdowns.
+
+### Joint block-bootstrap simulation
+
+The future model uses a joint moving-block bootstrap. Instead of assuming that returns are normally distributed or sampling each security independently, it randomly selects contiguous blocks of historical monthly returns across all assets together. This preserves observed cross-asset dependence and some short-term temporal relationships within each block.
+
+The model repeats this process for thousands of paths, applying the same contribution and rebalancing rules to each path. The default starter configuration generates 4,000 paths. The application summarizes the resulting wealth distribution using the 5th, 25th, 50th, 75th, and 95th percentiles and probability mass in value bins. A configurable random seed makes the simulation reproducible when its inputs and settings remain unchanged.
+
+The choice of a bootstrap model reflects the objective of exploring historically informed scenarios without imposing a normal-return distribution. The model interface is modular so another return generator can be introduced without rewriting portfolio accounting. Its results remain conditional on historical observations, however, and cannot anticipate every future market regime. A percentile path is a sequence of statistics, not necessarily one realized investment path.
+
+### Sharpe ratio and Treasury rates
+
+For real-data analysis, the application can obtain the historical three-month Treasury constant-maturity yield (DGS3MO) from FRED. It selects a recent observation dated no later than the start of each monthly interval and converts that annual quote into a monthly cash-return proxy using simple actual/actual day-count accrual. Annualized Sharpe is the mean monthly excess return divided by its sample standard deviation, multiplied by the square root of 12.
+
+Users can override the benchmark with an explicit effective annual risk-free rate. If the benchmark cannot be obtained or the ratio is undefined, Sharpe is omitted rather than calculated using an undisclosed zero-rate assumption. The Treasury comparison includes 3-month, 2-year, 5-year, 10-year, and 30-year nominal yields and a separately labeled 10-year real yield over 5-, 10-, or 15-year windows. Quoted yields are not realized bond total returns. Optional fixed-income scenarios use user-supplied duration to approximate immediate price sensitivity to nominal or real yield changes.
+
+## Project structure
+
+| File or directory | Responsibility |
+| --- | --- |
+| `app.py` | Flask application, API routes, request handling, and interface delivery. |
+| `defaults.py` | Illustrative starter portfolios and default configuration. |
+| `storage.py` | SQLite portfolio persistence and browser-workspace association. |
+| `engine/portfolio.py` | Validates securities, allocations, settings, and simulation limits. |
+| `engine/data.py` | Establishes month-end dates, validates prices, and aligns asset returns. |
+| `engine/providers/` | Yahoo, CSV, synthetic demo, and FRED data adapters. |
+| `engine/cache.py` | Expiring market-data cache with retrieval provenance. |
+| `engine/cashflows.py` | Shared holdings ledger, contributions, and rebalancing. |
+| `engine/metrics.py` | Historical growth, volatility, drawdown, Sharpe, and correlations. |
+| `engine/risk_free.py` | Historical Treasury benchmark alignment, yield conversion, and manual override. |
+| `engine/models/` | Return-model interface and joint block-bootstrap implementation. |
+| `engine/simulation.py` | Runs the return model and summarizes simulated wealth distributions. |
+| `engine/exposure.py` | Direct holdings, disclosed ETF constituents, sector exposure, and coverage. |
+| `engine/fixed_income.py` | Duration-based interest-rate sensitivity calculations. |
+| `engine/service.py` | Coordinates validated data, accounting, statistics, scenarios, and result exports. |
+| `templates/index.html` | Main application HTML and interface controls. |
+| `static/css/styles.css` | Dark-theme layout, styling, and responsive presentation. |
+| `static/js/app.js` | Portfolio tabs, search, form state, API interactions, and Plotly charts. |
+| `examples/` | Synthetic fixture generation and command-line analysis examples. |
+| `data/` | Offline demonstration fixtures and CSV input documentation. |
+| `tests/` | Automated tests for accounting, metrics, models, validation, providers, storage, and application routes. |
+| `docs/`, `METHODOLOGY.md` | Architecture, API, audit guidance, and detailed financial assumptions. |
+| `requirements.txt`, `pytest.ini` | Python dependencies and test configuration. |
+
+## Installation and usage
+
+Install Python 3.12 and open the project root (the directory containing `app.py` and `requirements.txt`). No separate database server or Node.js installation is required.
+
+### Windows (PowerShell)
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+### macOS or Linux
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python app.py
+```
+
+Open http://127.0.0.1:5000, review the starter allocation, and click **Run analysis**. Live requests may take time depending on provider availability and caching. Stop the server with Ctrl+C.
+
+For offline use, choose the synthetic demo data source and a compatible example such as **Balanced allocation**. Demo prices and holdings are invented teaching fixtures, not actual market observations. Custom adjusted-price CSV inputs are also supported; see [the CSV input guide](data/csv/README.md).
+
+FRED's public download endpoint does not require an API key. An optional `FRED_API_KEY` can be configured in a private `.env` file using `.env.example` as a template.
+
+## Testing
+
+Run the automated test suite from the project root using the virtual environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+On macOS or Linux, use `.venv/bin/python -m pytest -q`. The tests cover deterministic calculations, data alignment, validation, benchmark handling, portfolio accounting, reproducibility, and web application behavior. A passing suite does not guarantee the correctness of all external market observations or future investment outcomes.
+
+## Sources and limitations
+
+- [Yahoo Finance](https://finance.yahoo.com/) through the [yfinance](https://ranaroussi.github.io/yfinance/) Python library, for adjusted prices and available security metadata.
+- [Federal Reserve Economic Data (FRED)](https://fred.stlouisfed.org/) for historical Treasury yields, including [DGS3MO](https://fred.stlouisfed.org/series/DGS3MO).
+- [METHODOLOGY.md](METHODOLOGY.md) for formulas, assumptions, and detailed limitations.
+
+Portfolio Builder is an educational and research application, not a brokerage platform, investment recommendation, or guarantee of future results. The model is subject to historical-sample and survivorship bias. Taxes, transaction costs, withdrawals, and inflation-adjusted future wealth are outside the current scope. Market data and ETF disclosures can be incomplete. This release is intended for local use; public deployment requires further security, operational, and data-licensing review. Credentials, personal CSV files, local databases, and the virtual environment should not be committed to version control.
+
+## Development and AI assistance
+
+I defined the project concept and requirements, directed feature selection and interface revisions, assembled and customized the application locally, worked through testing and troubleshooting, and recorded and edited the demonstration video. OpenAI's ChatGPT provided substantial assistance with architecture, generated substantial portions of theHTML, CSS, JavaScript, automated tests, and documentation, and assisted with debugging and subsequent version updates. This was not solely unaided implementation. 

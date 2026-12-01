@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "notice": "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations.",
+  "assets": {
+    "VTI": {
+      "symbol": "VTI",
+      "name": "Synthetic demo: US equity fund (VTI)",
+      "currency": "USD",
+      "instrument_type": "ETF",
+      "exchange": "NYSE_ARCA",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": null,
+      "sector_basis": "equity",
+      "sector_weights": {
+        "Technology": 0.28,
+        "Financial Services": 0.15,
+        "Healthcare": 0.12,
+        "Industrials": 0.12,
+        "Consumer Cyclical": 0.1,
+        "Communication Services": 0.08,
+        "Other equity sectors": 0.15
+      },
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "name": "Synthetic demo holding AAPL",
+          "weight": 0.07,
+          "sector": "Technology"
+        },
+        {
+          "symbol": "MSFT",
+          "name": "Synthetic demo holding MSFT",
+          "weight": 0.06,
+          "sector": "Technology"
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Synthetic demo holding GOOGL",
+          "weight": 0.04,
+          "sector": "Communication Services"
+        },
+        {
+          "symbol": "JPM",
+          "name": "Synthetic demo holding JPM",
+          "weight": 0.02,
+          "sector": "Financial Services"
+        }
+      ],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "VXUS": {
+      "symbol": "VXUS",
+      "name": "Synthetic demo: International equity fund (VXUS)",
+      "currency": "USD",
+      "instrument_type": "ETF",
+      "exchange": "NYSE_ARCA",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": null,
+      "sector_basis": "equity",
+      "sector_weights": {
+        "Financial Services": 0.25,
+        "Industrials": 0.18,
+        "Technology": 0.15,
+        "Consumer Cyclical": 0.12,
+        "Healthcare": 0.1,
+        "Other equity sectors": 0.2
+      },
+      "holdings": [
+        {
+          "symbol": "TSM",
+          "name": "Synthetic demo holding TSM",
+          "weight": 0.03,
+          "sector": "Technology"
+        },
+        {
+          "symbol": "ASML",
+          "name": "Synthetic demo holding ASML",
+          "weight": 0.018,
+          "sector": "Technology"
+        }
+      ],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "JPM": {
+      "symbol": "JPM",
+      "name": "Synthetic demo: Financial stock (JPM)",
+      "currency": "USD",
+      "instrument_type": "EQUITY",
+      "exchange": "NASDAQ",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": "Financial Services",
+      "sector_basis": "equity",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "IEF": {
+      "symbol": "IEF",
+      "name": "Synthetic demo: Nominal Treasury fund (IEF)",
+      "currency": "USD",
+      "instrument_type": "ETF",
+      "exchange": "NYSE_ARCA",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "nominal_treasury",
+      "equity_fraction": 0.0,
+      "sector": null,
+      "sector_basis": "unknown",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "TIP": {
+      "symbol": "TIP",
+      "name": "Synthetic demo: Inflation-linked Treasury fund (TIP)",
+      "currency": "USD",
+      "instrument_type": "ETF",
+      "exchange": "NYSE_ARCA",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "tips",
+      "equity_fraction": 0.0,
+      "sector": null,
+      "sector_basis": "unknown",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "AAPL": {
+      "symbol": "AAPL",
+      "name": "Synthetic demo: Technology stock A (AAPL)",
+      "currency": "USD",
+      "instrument_type": "EQUITY",
+      "exchange": "NASDAQ",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": "Technology",
+      "sector_basis": "equity",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "MSFT": {
+      "symbol": "MSFT",
+      "name": "Synthetic demo: Technology stock B (MSFT)",
+      "currency": "USD",
+      "instrument_type": "EQUITY",
+      "exchange": "NASDAQ",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": "Technology",
+      "sector_basis": "equity",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "GOOGL": {
+      "symbol": "GOOGL",
+      "name": "Synthetic demo: Communications stock (GOOGL)",
+      "currency": "USD",
+      "instrument_type": "EQUITY",
+      "exchange": "NASDAQ",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": "Communication Services",
+      "sector_basis": "equity",
+      "sector_weights": {},
+      "holdings": [],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    },
+    "SPY": {
+      "symbol": "SPY",
+      "name": "Synthetic demo: Large-cap equity fund (SPY)",
+      "currency": "USD",
+      "instrument_type": "ETF",
+      "exchange": "NYSE_ARCA",
+      "source": "Synthetic teaching fixture \u2014 NOT market data",
+      "synthetic": true,
+      "retrieved_at": "2026-11-24T00:00:00+00:00",
+      "adjustment": "total_return_adjusted",
+      "asset_class": "equity",
+      "equity_fraction": 1.0,
+      "sector": null,
+      "sector_basis": "equity",
+      "sector_weights": {
+        "Technology": 0.28,
+        "Financial Services": 0.15,
+        "Healthcare": 0.12,
+        "Industrials": 0.12,
+        "Consumer Cyclical": 0.1,
+        "Communication Services": 0.08,
+        "Other equity sectors": 0.15
+      },
+      "holdings": [
+        {
+          "symbol": "AAPL",
+          "name": "Synthetic demo holding AAPL",
+          "weight": 0.07,
+          "sector": "Technology"
+        },
+        {
+          "symbol": "MSFT",
+          "name": "Synthetic demo holding MSFT",
+          "weight": 0.06,
+          "sector": "Technology"
+        },
+        {
+          "symbol": "GOOGL",
+          "name": "Synthetic demo holding GOOGL",
+          "weight": 0.04,
+          "sector": "Communication Services"
+        },
+        {
+          "symbol": "JPM",
+          "name": "Synthetic demo holding JPM",
+          "weight": 0.02,
+          "sector": "Financial Services"
+        }
+      ],
+      "as_of": "2026-10-30",
+      "warnings": [
+        "Synthetic demo data: prices, fund holdings, and sectors are invented fixtures, not market observations."
+      ]
+    }
+  }
+}

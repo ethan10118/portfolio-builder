@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Build a portfolio, inspect its historical behavior, and explore transparent, model-conditioned outcomes.">
+  <title>Portfolio Builder</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v='1.2') }}">
+  <script defer src="/vendor/plotly.min.js"></script>
+  <script defer src="{{ url_for('static', filename='js/app.js', v='1.2') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to analysis</a>
+  <header class="app-header">
+    <span class="local-label">ETHAN GYETVAI</span>
+    <a class="brand" href="/" aria-label="Portfolio Builder home">
+      <span>Portfolio <strong>Builder</strong></span>
+    </a>
+    <div class="header-actions">
+      <span class="badge" id="global-source">Loading</span>
+      <button class="button button-quiet" id="methodology-button" type="button">Methodology</button>
+    </div>
+  </header>
+
+  <nav class="tab-strip" aria-label="Portfolio workspaces">
+    <div class="portfolio-tabs" id="portfolio-tabs" role="tablist" aria-label="Portfolios"></div>
+    <button class="new-tab" id="new-tab" type="button" title="New portfolio"><span aria-hidden="true">+</span><span>New portfolio</span></button>
+  </nav>
+
+  <div class="app-shell" id="app-shell" aria-busy="true">
+    <aside class="builder-sidebar" aria-labelledby="builder-heading">
+      <div class="sidebar-heading"><div><p class="eyebrow">YOUR ALLOCATION</p><h2 id="builder-heading">Build a portfolio</h2></div><span class="currency-tag">USD</span></div>
+      <form id="portfolio-form">
+        <div class="form-section">
+          <label for="data-mode">Data source</label>
+          <select id="data-mode" name="data_mode"></select>
+          <p class="field-note" id="source-note">Loading available sources…</p>
+          <label class="spaced-label" for="example-select">Start with an example</label>
+          <select id="example-select"><option value="">Choose an allocation</option></select>
+        </div>
+
+        <div class="form-section">
+          <div class="section-label"><h3>Capital &amp; contributions</h3></div>
+          <label for="initial-capital">Starting investment</label>
+          <div class="input-affix"><span>$</span><input id="initial-capital" name="initial_capital" type="number" min="1" max="1000000000" step="0.01" required inputmode="decimal"></div>
+          <label class="spaced-label" for="contribution-amount">Recurring amount</label>
+          <div class="input-affix"><span>$</span><input id="contribution-amount" name="contribution_amount" type="number" min="0" max="10000000" step="0.01" required inputmode="decimal"></div>
+          <fieldset class="choice-field">
+            <legend>Contribution frequency</legend>
+            <input id="contribution-frequency" name="contribution_frequency" type="hidden" value="monthly">
+            <div class="choice-grid choice-grid-three" role="group" aria-label="Contribution frequency">
+              <button type="button" class="choice-tile" data-choice-target="contribution-frequency" data-choice-value="monthly" aria-pressed="false">Monthly</button>
+              <button type="button" class="choice-tile" data-choice-target="contribution-frequency" data-choice-value="quarterly" aria-pressed="false">Quarterly</button>
+              <button type="button" class="choice-tile" data-choice-target="contribution-frequency" data-choice-value="annual" aria-pressed="false">Annually</button>
+            </div>
+          </fieldset>
+          <p class="field-note">Deposits arrive at period end, at target weights.</p>
+        </div>
+
+        <div class="form-section">
+          <div class="section-label"><h3>Holdings</h3><span id="holding-count" class="muted">0 assets</span></div>
+          <label class="visually-hidden" for="asset-search">Search a ticker or company name</label>
+          <div class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="asset-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Search ticker or company" autocomplete="off" maxlength="80" aria-controls="search-results" aria-expanded="false"><button id="search-button" type="button">Find</button></div>
+          <div class="search-results" id="search-results" role="listbox" aria-label="Asset search results" hidden></div>
+          <p class="field-note" id="search-status" aria-live="polite"></p>
+          <details class="holdings-editor" id="holdings-editor" open>
+            <summary><span>Edit selected holdings</span><span id="holdings-editor-count" class="optional"></span></summary>
+            <div class="position-head" aria-hidden="true"><span>Asset / allocation</span><span>Weight</span></div>
+            <div id="positions"></div>
+          </details>
+          <div class="weight-total"><span>Total allocation</span><strong id="weight-total">0.00%</strong></div>
+          <button class="button button-quiet normalize-weights" id="normalize-weights" type="button">Normalize to 100%</button>
+          <p class="field-note" id="weight-note">Weights must total 100%.</p>
+        </div>
+
+        <div class="form-section">
+          <div class="section-label"><h3>Time &amp; rebalancing</h3></div>
+          <fieldset class="choice-field choice-field-first">
+            <legend>Historical window</legend>
+            <input id="lookback-years" name="lookback_years" type="hidden" value="10">
+            <div class="choice-grid choice-grid-three" role="group" aria-label="Historical window">
+              <button type="button" class="choice-tile" data-choice-target="lookback-years" data-choice-value="5" aria-pressed="false"><strong>5</strong><span>years</span></button>
+              <button type="button" class="choice-tile" data-choice-target="lookback-years" data-choice-value="10" aria-pressed="false"><strong>10</strong><span>years</span></button>
+              <button type="button" class="choice-tile" data-choice-target="lookback-years" data-choice-value="15" aria-pressed="false"><strong>15</strong><span>years</span></button>
+            </div>
+          </fieldset>
+          <fieldset class="choice-field">
+            <legend>Future horizon</legend>
+            <input id="horizon-years" name="horizon_years" type="hidden" value="10">
+            <div class="choice-grid choice-grid-three" role="group" aria-label="Future horizon">
+              <button type="button" class="choice-tile" data-choice-target="horizon-years" data-choice-value="1" aria-pressed="false"><strong>1</strong><span>year</span></button>
+              <button type="button" class="choice-tile" data-choice-target="horizon-years" data-choice-value="5" aria-pressed="false"><strong>5</strong><span>years</span></button>
+              <button type="button" class="choice-tile" data-choice-target="horizon-years" data-choice-value="10" aria-pressed="false"><strong>10</strong><span>years</span></button>
+            </div>
+            <div class="custom-horizon"><label for="horizon-custom-years">Custom years <span class="optional">1–10</span></label><input id="horizon-custom-years" data-choice-custom-target="horizon-years" type="number" min="1" max="10" step="1" inputmode="numeric" placeholder="Years" required></div>
+          </fieldset>
+          <fieldset class="choice-field">
+            <legend>Rebalance to target</legend>
+            <input id="rebalance" name="rebalance" type="hidden" value="monthly">
+            <div class="choice-grid choice-grid-two" role="group" aria-label="Rebalance to target">
+              <button type="button" class="choice-tile" data-choice-target="rebalance" data-choice-value="monthly" aria-pressed="false">Monthly</button>
+              <button type="button" class="choice-tile" data-choice-target="rebalance" data-choice-value="quarterly" aria-pressed="false">Quarterly</button>
+              <button type="button" class="choice-tile" data-choice-target="rebalance" data-choice-value="annual" aria-pressed="false">Annually</button>
+              <button type="button" class="choice-tile" data-choice-target="rebalance" data-choice-value="none" aria-pressed="false">None</button>
+            </div>
+          </fieldset>
+        </div>
+
+        <details class="advanced-settings form-section">
+          <summary>Model &amp; assumptions</summary>
+          <p class="field-note">Joint block bootstrap. Historical months are sampled in blocks, with every asset kept together.</p>
+          <div class="field-grid"><div><label for="simulation-paths">Simulated paths</label><select id="simulation-paths" name="paths"><option value="1000">1,000</option><option value="4000">4,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select></div><div><label for="block-months">Block length</label><select id="block-months" name="block_months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></div></div>
+          <p class="field-note" id="simulation-budget-note">Larger portfolios need more memory. Start with 4,000 paths.</p>
+          <div class="field-grid"><div><label for="random-seed">Random seed</label><input id="random-seed" name="seed" type="number" min="0" max="4294967295" step="1" required></div><div><label for="end-month">End month <span class="optional">optional</span></label><input id="end-month" name="end_month" type="month"></div></div>
+          <label class="spaced-label" for="risk-free-rate">Annual risk-free override <span class="optional">%</span></label>
+          <input id="risk-free-rate" name="risk_free_rate" type="number" min="-99.99" max="100" step="0.01" placeholder="Blank: historical Treasury proxy" inputmode="decimal">
+          <p class="field-note">Leave blank for the historical 3-month Treasury yield-derived cash proxy. Enter a rate to use a constant effective annual assumption instead. If the proxy is unavailable, Sharpe is omitted.</p>
+          <button class="button button-quiet rates-history-link" id="open-rate-history" type="button">View Treasury yield history</button>
+        </details>
+
+        <div class="sidebar-actions">
+          <button class="button button-primary run-button" id="run-analysis" type="submit"><span class="run-icon" aria-hidden="true">▶</span><span>Run analysis</span></button>
+          <button class="button button-secondary" id="save-portfolio" type="button">Save portfolio</button>
+          <p class="field-note" id="save-status">Changes are local until saved.</p>
+        </div>
+      </form>
+    </aside>
+
+    <main class="analysis-main" id="main-content" tabindex="-1">
+      <div class="workspace-heading">
+        <div><p class="eyebrow" id="workspace-kicker">PORTFOLIO WORKSPACE</p><div class="title-row"><h1 id="portfolio-name">Your portfolio</h1><button class="icon-button" id="rename-portfolio" type="button" title="Rename portfolio" aria-label="Rename portfolio"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13 3 4 4-10 10H3v-4L13 3Z"/><path d="m11 5 4 4"/></svg></button></div><p class="workspace-subtitle" id="workspace-subtitle" hidden></p></div>
+        <div class="workspace-heading-actions"><span class="result-status" id="result-status">Ready to build</span><button class="button button-quiet" id="export-results" type="button" disabled>Export CSV</button><button class="button button-quiet" id="export-json" type="button" title="Export the complete displayed result, input return matrix, and model settings" disabled>Export JSON</button></div>
+      </div>
+
+      <div class="source-banner" id="source-banner" hidden><span class="banner-icon" aria-hidden="true">i</span><p><strong>Synthetic demonstration.</strong> These prices and fund holdings are generated fixtures, not real historical market data. Choose Yahoo Finance or your own CSV data for market-based results.</p></div>
+      <div class="message-banner error-banner" id="error-banner" role="alert" hidden></div>
+      <div class="message-banner migration-banner" id="migration-banner" hidden></div>
+      <div class="message-banner stale-banner" id="stale-banner" hidden>Settings have changed. Previous results have been cleared. Run analysis to calculate this allocation.</div>
+
+      <section class="empty-state panel" id="empty-state">
+        <svg viewBox="0 0 280 100" class="empty-visual" aria-hidden="true"><path class="empty-grid" d="M0 25H280M0 50H280M0 75H280M45 0V100M95 0V100M145 0V100M195 0V100M245 0V100"/><path class="empty-band" d="M12 76 50 68 88 72 126 50 164 54 200 25 236 16 270 1V65L236 62 200 70 164 76 126 70 88 85 50 80 12 84Z"/><path class="empty-path" d="M12 80 50 74 88 78 126 60 164 65 200 47 236 39 270 31"/></svg>
+        <p class="eyebrow">FROM ALLOCATION TO CONTEXT</p><h2>Give your portfolio a starting point.</h2><p>Choose an example or add your own assets. Set the weights, contributions, and time horizon, then run an analysis.</p>
+        <div class="empty-features"><span>Historical returns</span><span>Simulated outcomes</span><span>Known exposures</span></div>
+      </section>
+
+      <div id="results" hidden>
+        <section class="metrics-grid" aria-label="Historical performance metrics" id="metrics-grid"></section>
+
+        <section class="panel main-chart-panel" aria-labelledby="main-chart-title">
+          <div class="panel-heading"><div><p class="eyebrow">THE PORTFOLIO OVER TIME</p><h2 id="main-chart-title">History &amp; possible outcomes</h2></div></div>
+          <div class="chart-toolbar" aria-label="Chart controls">
+            <div class="segmented-control" role="group" aria-label="Future distribution view"><button type="button" class="active" data-chart-view="bands" aria-pressed="true">Percentile bands</button><button type="button" data-chart-view="density" aria-pressed="false">Distribution surface</button></div>
+            <div class="chart-scale-controls"><span class="toolbar-label" id="chart-scale-label">Scale</span><div class="segmented-control" role="group" aria-labelledby="chart-scale-label"><button type="button" data-chart-scale="linear" aria-pressed="false">Linear</button><button type="button" class="active" data-chart-scale="log" aria-pressed="true">Log</button></div><button type="button" class="button button-quiet" id="chart-full-range" aria-pressed="false">All simulated outcomes</button><button type="button" class="button button-quiet" id="chart-reset" title="Reset the chart zoom">Reset view</button></div>
+          </div>
+          <div class="chart-conventions"><span><i class="legend-line history-line"></i>History rebased to 100 at the anchor</span><span><i class="legend-line future-line"></i>Future wealth indexed to starting capital</span></div>
+          <p class="chart-view-note" id="chart-view-note">History and future meet at an index of 100. Drag to zoom, or use the scale and range controls to inspect the distribution.</p>
+          <details class="asset-lines-control"><summary>Historical asset lines <span class="optional" id="asset-line-count"></span></summary><div class="selection-actions"><button class="button button-quiet" id="asset-lines-top" type="button">Top 5 by weight</button><button class="button button-quiet" id="asset-lines-all" type="button">All assets</button><button class="button button-quiet" id="asset-lines-none" type="button">Portfolio only</button></div><div class="asset-line-options" id="asset-line-options"></div></details>
+          <div class="chart chart-main" id="main-chart" role="img" aria-label="Historical portfolio and asset performance, followed by a simulated future distribution"></div>
+          <div class="chart-legend" id="main-chart-legend" role="group" aria-label="Chart series"></div>
+          <div class="chart-footnote"><p id="chart-anchor"></p><p>History excludes external deposits. Future wealth includes scheduled contributions. Percentiles are conditional on the model; they are not guaranteed bounds.</p></div>
+        </section>
+
+        <section class="panel outcomes-panel" aria-labelledby="outcomes-title">
+          <div class="panel-heading"><div><p class="eyebrow">AT THE END OF YOUR HORIZON</p><h2 id="outcomes-title">A range, not a promise</h2></div><span class="meta-label" id="model-label"></span></div>
+          <div class="outcome-grid" id="outcome-grid"></div>
+          <div class="outcome-footer" id="outcome-footer"></div>
+        </section>
+
+        <div class="two-column-panels">
+          <section class="panel allocation-panel" aria-labelledby="allocation-title"><div class="panel-heading"><div><p class="eyebrow">TARGET WEIGHTS</p><h2 id="allocation-title">Your allocation</h2></div><span class="meta-label" id="allocation-count"></span></div><div id="allocation-chart" class="chart chart-allocation" role="img" aria-label="Portfolio asset allocation"></div><div id="allocation-legend" class="allocation-legend"></div></section>
+          <section class="panel sector-panel" aria-labelledby="sector-title"><div class="panel-heading"><div><p class="eyebrow">KNOWN EQUITY EXPOSURE</p><h2 id="sector-title">Sector breakdown</h2></div><label class="visually-hidden" for="sector-denominator">Sector denominator</label><select id="sector-denominator" class="compact-select"><option value="portfolio">Whole portfolio</option><option value="equity">Equity sleeve</option></select></div><div id="sector-chart" class="chart chart-sector" role="img" aria-label="Known sector exposures"></div><p class="coverage-note" id="sector-coverage"></p></section>
+        </div>
+
+        <section class="panel exposure-panel" aria-labelledby="exposure-title">
+          <div class="panel-heading"><div><p class="eyebrow">YOUR SELECTED SECURITIES</p><h2 id="exposure-title">Holdings &amp; historical performance</h2></div><span class="meta-label" id="company-coverage"></span></div>
+          <div class="holdings-view-controls"><div class="segmented-control" role="group" aria-label="Holdings view"><button class="active" type="button" data-holdings-view="selected" aria-pressed="true">Selected assets</button><button type="button" data-holdings-view="underlying" aria-pressed="false">ETF look-through</button></div></div>
+          <p class="panel-intro" id="holdings-view-note">Selected assets include every stock and ETF in your portfolio. Historical figures use the same aligned observation window.</p>
+          <div class="holdings-table-controls"><div><label class="visually-hidden" for="holdings-filter">Filter holdings by ticker, name, or sector</label><input id="holdings-filter" type="search" placeholder="Filter ticker, name, or sector" autocomplete="off"></div><div><label class="visually-hidden" for="holdings-sort">Sort holdings</label><select id="holdings-sort"><option value="weight">Portfolio weight</option><option value="symbol">Ticker</option><option value="cagr">Annualized return</option><option value="cumulative_return">Cumulative return</option><option value="annualized_volatility">Volatility</option><option value="sharpe_ratio">Sharpe ratio</option><option value="max_drawdown">Maximum drawdown</option></select></div><button class="button button-quiet" id="holdings-sort-direction" type="button" aria-label="Change sort direction">Descending</button></div>
+          <div class="table-scroll" id="selected-holdings-view"><table class="data-table holdings-performance-table"><thead><tr><th scope="col">Selected asset</th><th scope="col">Weight</th><th scope="col">Cumulative</th><th scope="col">CAGR</th><th scope="col">Volatility</th><th scope="col">Sharpe</th><th scope="col">Drawdown</th></tr></thead><tbody id="holdings-rows"></tbody></table></div>
+          <div id="underlying-holdings-view" hidden><div class="table-scroll"><table class="data-table"><thead><tr><th scope="col">Known underlying security</th><th scope="col">Direct</th><th scope="col">Through funds</th><th scope="col">Known weight</th></tr></thead><tbody id="company-rows"></tbody></table></div><div id="fund-details" class="fund-details"></div></div>
+          <p class="coverage-note" id="holdings-table-note"></p><div id="exposure-warnings" class="small-warnings"></div>
+        </section>
+
+        <div class="two-column-panels">
+          <section class="panel" aria-labelledby="drawdown-title"><div class="panel-heading"><div><p class="eyebrow">HISTORICAL RISK</p><h2 id="drawdown-title">Drawdown from peak</h2></div><span class="meta-label">MONTHLY OBSERVATIONS</span></div><div id="drawdown-chart" class="chart chart-secondary" role="img" aria-label="Historical time-weighted portfolio drawdown"></div><p class="coverage-note">Calculated from the investment return index. Deposits do not hide losses.</p></section>
+          <section class="panel" aria-labelledby="correlation-title"><div class="panel-heading"><div><p class="eyebrow">MOVEMENT TOGETHER</p><h2 id="correlation-title">Return correlation</h2></div><span class="meta-label">MONTHLY RETURNS</span></div><details class="correlation-selector"><summary>Choose matrix assets <span class="optional" id="correlation-count"></span></summary><p class="field-note">Display up to 10 assets at a time. This changes the view only; the portfolio analysis still includes all selected holdings.</p><div class="selection-actions"><button type="button" id="correlation-top" class="button button-quiet">Top 8 by weight</button><button type="button" id="correlation-clear" class="button button-quiet">Clear selection</button></div><div class="asset-line-options" id="correlation-options"></div></details><div id="correlation-chart" class="chart chart-secondary" role="img" aria-label="Historical asset return correlation matrix"></div><p class="coverage-note">Historical correlation can change. It is not a future relationship guarantee.</p></section>
+        </div>
+      </div>
+
+      <section class="panel rates-panel" id="rates-panel" aria-labelledby="rates-title">
+        <div class="panel-heading"><div><p class="eyebrow">FIXED-INCOME SCENARIOS</p><h2 id="rates-title">What if yields change?</h2></div><span class="badge badge-outline">IMMEDIATE PRICE SENSITIVITY</span></div>
+        <p class="panel-intro">Supply a dated duration for a bond holding to estimate its immediate response to a yield shift. Nominal Treasuries use nominal yields; TIPS use real yields.</p>
+        <div id="rates-empty" class="inline-empty">Add a supported duration below, then run analysis. No duration is inferred from a ticker or maturity.</div>
+        <div id="rates-results" hidden><div id="rates-chart" class="chart chart-rates" role="img" aria-label="Estimated covered portfolio price change under nominal and real yield shifts"></div><p class="coverage-note" id="rates-coverage"></p><div class="table-scroll"><table class="data-table"><thead><tr><th>Holding</th><th>Yield basis</th><th>Duration</th><th>As of</th><th>Source</th></tr></thead><tbody id="duration-results"></tbody></table></div></div>
+        <details class="duration-editor"><summary>Duration inputs <span class="optional">optional</span></summary><p class="field-note">Use a current issuer-reported effective or modified duration, in years. These are user-supplied assumptions. The estimate excludes coupon income, inflation accrual, convexity, and spread changes.</p><div id="duration-inputs"></div><button id="add-duration" class="button button-secondary" type="button">Add duration input</button></details>
+        <div id="rates-warnings" class="small-warnings"></div>
+        <details class="macro-context" id="treasury-history-section"><summary>Treasury yield history <span class="optional">FRED · up to 15 years</span></summary><p class="field-note">Compare observed nominal Treasury yields across maturities. The 10-year real yield is shown separately. These are annualized yields, not investment returns.</p><div class="treasury-controls"><div><label for="rate-history-years">History window</label><select id="rate-history-years"><option value="5">5 years</option><option value="10">10 years</option><option value="15" selected>15 years</option></select></div><div class="segmented-control" role="group" aria-label="Treasury yield type"><button class="active" data-yield-kind="nominal" aria-pressed="true" type="button">Nominal yields</button><button data-yield-kind="real" aria-pressed="false" type="button">10-year real yield</button></div><button class="button button-secondary" id="load-rate-history" type="button">Load yield history</button></div><p class="field-note" id="rate-history-status" aria-live="polite"></p><div id="rate-series-controls" class="rate-series-controls" role="group" aria-label="Displayed Treasury series"></div><div id="rate-history-chart" class="chart chart-rate-history" role="img" aria-label="Observed Treasury yield history" hidden></div><p class="field-note" id="rate-history-note"></p><div id="rate-history-warnings" class="small-warnings"></div><details class="latest-macro"><summary>Latest FRED observations</summary><button class="button button-quiet" id="load-macro" type="button">Load latest observations</button><div id="macro-results" aria-live="polite"></div></details></details>
+      </section>
+
+      <section class="panel transparency-panel" id="transparency-panel" hidden><div class="panel-heading"><div><p class="eyebrow">THE DETAILS MATTER</p><h2>Sources &amp; assumptions</h2></div><span class="meta-label" id="run-id"></span></div><div id="result-warnings" class="result-warnings"></div><details><summary>Calculation assumptions</summary><ul id="assumption-list"></ul></details><details><summary>Data provenance</summary><div class="table-scroll"><table class="data-table"><thead><tr><th>Asset</th><th>Source</th><th>Retrieved</th><th>Adjustment</th></tr></thead><tbody id="provenance-rows"></tbody></table></div></details></section>
+      <footer class="app-footer"><span>Portfolio Builder <span id="version-label"></span></span><span>USD · Monthly observations · Research &amp; education</span></footer>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="rename-dialog"><form method="dialog" id="rename-form"><h2>Rename portfolio</h2><label for="rename-input">Portfolio name</label><input id="rename-input" type="text" maxlength="60" required><div class="dialog-actions"><button class="button button-quiet" value="cancel" type="button" id="rename-cancel">Cancel</button><button class="button button-primary" value="save" type="submit">Save name</button></div></form></dialog>
+  <dialog id="methodology-dialog" aria-labelledby="methodology-title"><div class="dialog-heading"><div><p class="eyebrow">READ THE MODEL</p><h2 id="methodology-title">How the numbers are built</h2></div><button class="icon-button" id="close-methodology" type="button" aria-label="Close methodology" autofocus>×</button></div><div class="methodology-copy" tabindex="0" role="region" aria-label="Methodology details"><h3>One set of accounting rules</h3><p>At the end of each month, existing holdings earn their individual total returns. Scheduled contributions are added at target weights, then any scheduled rebalancing takes place. Distributions are already reflected in adjusted prices and are not added a second time.</p><h3>History is an illustration</h3><p>Each historical line is scaled to 100 at the common data anchor. They meet because of this scaling, not because their returns were equal. The hypothetical portfolio's return index separates investment performance from deposits. Drawdown uses monthly observations, so it can miss losses within a month.</p><h3>A conditional distribution</h3><p>The joint block bootstrap resamples contiguous groups of historical months. Assets stay together within each sampled block. The same contribution and rebalancing rules apply to every simulated path. The displayed median is a sequence of marginal medians, not one realized path.</p><h3>Visible limits</h3><p>These samples cannot establish guaranteed probabilities or capture every possible market regime. Today's surviving assets introduce selection and survivorship bias. Taxes, trading costs, inflation-adjusted future dollars, and individual bond ladders are outside this version.</p><h3>Coverage stays explicit</h3><p>Fund snapshots may be incomplete, and sectors may be unavailable. Unknown positions are not redistributed across known names. Rate scenarios only include holdings with supplied duration; they are first-order price approximations, not total-return forecasts.</p><p class="field-note">The repository's METHODOLOGY.md documents formulas, references, timing conventions, and implementation boundaries in full.</p></div></dialog>
+</body>
+</html>

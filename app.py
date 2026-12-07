@@ -32,7 +32,7 @@ from storage import PortfolioStore, StoreError
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 
 class DisabledFredProvider:
@@ -185,17 +185,32 @@ def create_app(test_config=None):
         if app.config["LIVE_DATA_ENABLED"]:
             modes.append({"id": "live", "label": "Live Yahoo Finance"})
         modes.append({"id": "demo", "label": "Synthetic demo"})
-        csv_enabled = bool(app.config.get("PROVIDERS", {}).get("csv"))
-        if not csv_enabled:
+        csv_provider = app.config.get("PROVIDERS", {}).get("csv")
+        if csv_provider is None:
             try:
-                CSVProvider(app.config["CSV_DIRECTORY"])
-                csv_enabled = True
+                csv_provider = CSVProvider(app.config["CSV_DIRECTORY"])
             except DataError:
                 pass
+        csv_enabled = csv_provider is not None
         if csv_enabled:
             modes.append({"id": "csv", "label": "Configured CSV dataset"})
         mode = "live" if app.config["LIVE_DATA_ENABLED"] else "demo"
         default = DEFAULT_CONFIG if mode == "live" else DEMO_CONFIG
+        # Preset availability is local metadata only. Actual prices and profiles
+        # are requested by /api/analyze after the user chooses a quick run.
+        csv_assets = getattr(csv_provider, "assets", {})
+        csv_symbols = set(csv_assets) if isinstance(csv_assets, dict) else set()
+        examples_by_mode = {}
+        for source in modes:
+            choices = examples(source["id"])
+            if source["id"] == "csv":
+                choices = [
+                    item for item in choices
+                    if {position["symbol"] for position in item["config"]["positions"]} <= csv_symbols
+                ]
+            examples_by_mode[source["id"]] = [
+                {**item, "config": fresh_preset(item["config"])} for item in choices
+            ]
         portfolios = store.list(session["workspace_id"])
         for record in portfolios:
             # Adapt only the response. The stored original remains until the
@@ -209,7 +224,7 @@ def create_app(test_config=None):
                 )
         return jsonify(version=VERSION, data_modes=modes, default_config=fresh_preset(default),
                        demo_config=fresh_preset(DEMO_CONFIG),
-                       examples=[{**item, "config": fresh_preset(item["config"])} for item in examples(mode)],
+                       examples=examples_by_mode[mode], examples_by_mode=examples_by_mode,
                        portfolios=portfolios,
                        csrf_token=session["csrf_token"], demo_end_month=DEMO_END_MONTH,
                        limits={"assets": MAX_POSITIONS, "paths": 10000, "portfolios": 20,

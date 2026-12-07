@@ -128,6 +128,14 @@ transparent settings, not statistically calibrated forecasts. At least 60 aligne
 returns are required. A fixed seed reproduces the result for unchanged inputs
 and software; the result bundle records the input matrix and its SHA-256 hash.
 
+The interface offers 1-, 3-, 6- and 12-month block lengths. One-month blocks
+retain contemporaneous cross-asset observations but not historical dependence
+across successive months. Longer blocks retain consecutive observations within
+each block; they are not automatically better or calibrated to this portfolio.
+Selecting a block length changes this modeling assumption, not the return or
+contribution accounting. Saved custom lengths supported by the engine remain
+preserved and disclosed in the editor.
+
 Future horizons are capped at ten years. The engine's hard workload cap is
 24 million return cells, where cells = paths × future months × selected assets.
 The public application defaults to a smaller 12-million-cell budget. Requests

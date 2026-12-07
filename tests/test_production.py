@@ -5,7 +5,7 @@ import sqlite3
 
 import pytest
 
-from app import ROOT, create_app
+from app import ROOT, VERSION, create_app
 from defaults import DEFAULT_CONFIG, DEMO_CONFIG
 from engine.data import DataError
 from engine.service import validate_payload
@@ -85,7 +85,7 @@ def test_production_headers_cookie_and_defaults_are_explicit(tmp_path):
     assert "Domain=" not in cookie
     boot = response.get_json()
     assert boot["production"] is True
-    assert boot["version"] == "1.4.0"
+    assert boot["version"] == VERSION
     assert boot["limits"]["return_cells"] == 12_000_000
     assert boot["default_config"]["data_mode"] == "demo"
     assert {mode["id"] for mode in boot["data_modes"]} == {"demo"}

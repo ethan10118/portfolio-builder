@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+Portfolio editing and quick-run workflow:
+
+- Replaced the preset dropdown with four quick-run tiles: Diversified, Balanced, Equity and Two-fund. A click loads the complete preset and runs the existing analysis, fetching required data through the selected provider and cache.
+- Preserved saved portfolios, edited drafts and earlier results in their own tabs. Quick runs do not switch data sources; unavailable presets are disabled. The synthetic demo supports three of the four presets, while CSV choices require every constituent in the configured manifest.
+- Reordered the sidebar around holdings, capital/contributions, time settings and Run. Adding a holding gives it a positive allocation and scales existing weights proportionally; removing a holding rescales valid remaining weights. Added Equal weight alongside Normalize, with exact 100.00% displayed totals.
+- Made the distribution surface the initial chart view and exposed 1-, 3-, 6- and 12-month bootstrap tiles, keeping the three-month default. Existing saved custom block lengths remain visible and preserved.
+- Added allocation-editing and preset-availability tests, and included the JavaScript tests in CI. The historical accounting, risk metrics, data alignment, bootstrap engine and production limits are unchanged.
+
 ## 1.4.0
 
 Production preparation for a single-instance portfolio demonstration:

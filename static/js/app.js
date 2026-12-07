@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const COLORS = ["#7ee0c2", "#619ad0", "#c7b17b", "#ad94d1", "#5cb8cd", "#e39791", "#9ab78d", "#9db0cd", "#d5a56b", "#86b6bc", "#ae9cac", "#c0b993"];
   const assetColor = (index) => COLORS[index] || `hsl(${(index * 137.508) % 360} 47% 67%)`;
-  const state = { bootstrap: null, tabs: [], active: null, csrf: "", chartView: "bands", chartScale: "log", chartRange: "focus", chartRevision: 0, searchToken: 0, searchIndex: -1, searchTimer: null, searchController: null, toastTimer: null, rateHistory: null, rateHistoryYears: null, rateHistoryLoading: false, yieldKind: "nominal", visibleRateSeries: null };
+  const state = { bootstrap: null, tabs: [], active: null, csrf: "", chartView: "density", chartScale: "log", chartRange: "focus", chartRevision: 0, searchToken: 0, searchIndex: -1, searchTimer: null, searchController: null, toastTimer: null, rateHistory: null, rateHistoryYears: null, rateHistoryLoading: false, yieldKind: "nominal", visibleRateSeries: null };
   const numberFormatter = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
   const moneyFormatter = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
   const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -62,7 +62,7 @@
     if (!chartLibraryPromise) {
       chartLibraryPromise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = `/vendor/plotly.min.js?v=${encodeURIComponent(state.bootstrap?.version || "1.4.0")}`;
+        script.src = `/vendor/plotly.min.js?v=${encodeURIComponent(state.bootstrap?.version || "1.5.0")}`;
         script.async = true;
         let timer;
         const fail = () => {
@@ -82,7 +82,7 @@
   function makeTab(config, id = null, saved = false) {
     const clean = clone(config);
     clean.duration_inputs ||= [];
-    return { id: id || newId(), saved, config: clean, savedSnapshot: saved ? fingerprint(clean) : null, dirty: false, result: null, resultSnapshot: null, running: false, request: 0, error: null, names: {}, needsRun: false, visibleAssets: null, correlationAssets: null, tableView: "selected", tableFilter: "", tableSort: "weight", tableDirection: "desc", holdingsExpanded: clean.positions.length <= 10, migrationNote: null };
+    return { id: id || newId(), saved, config: clean, savedSnapshot: saved ? fingerprint(clean) : null, dirty: false, result: null, resultSnapshot: null, running: false, request: 0, error: null, names: {}, needsRun: false, visibleAssets: null, correlationAssets: null, tableView: "selected", tableFilter: "", tableSort: "weight", tableDirection: "desc", holdingsExpanded: clean.positions.length <= 10, migrationNote: null, presetId: null, presetSnapshot: null };
   }
 
   function markDirty(tab = activeTab()) {
@@ -213,7 +213,6 @@
       "risk-free-rate": config.risk_free_rate === null || config.risk_free_rate === undefined ? "" : Number((config.risk_free_rate * 100).toFixed(8)),
     };
     Object.entries(fields).forEach(([id, value]) => { $(id).value = value ?? ""; });
-    $("example-select").value = "";
     $("asset-search").value = "";
     $("search-status").textContent = "";
     syncChoiceTiles();
@@ -269,9 +268,10 @@
       $("result-status").textContent = "Results up to date";
       $("result-status").classList.add("current");
     } else $("result-status").textContent = "Ready to build";
-    $("run-analysis").disabled = tab.running || !state.bootstrap.data_modes.some((mode) => mode.id === tab.config.data_mode);
+    const analysisBusy = state.tabs.some((item) => item.running);
+    $("run-analysis").disabled = analysisBusy || !state.bootstrap.data_modes.some((mode) => mode.id === tab.config.data_mode);
     $("run-analysis").classList.toggle("running", tab.running);
-    $("run-analysis").lastElementChild.textContent = tab.running ? "Running analysis…" : "Run analysis";
+    $("run-analysis").lastElementChild.textContent = tab.running ? "Running analysis…" : analysisBusy ? "Another portfolio is running…" : "Run analysis";
     $("save-portfolio").disabled = Boolean(tab.saving);
     $("save-portfolio").textContent = tab.saving ? "Saving…" : "Save portfolio";
     $("save-status").textContent = tab.dirty ? "Unsaved changes" : tab.saved ? "Saved for this browser. Clearing cookies loses access." : "Save to restore this portfolio in this browser";
@@ -282,13 +282,62 @@
     $("error-banner").textContent = tab.error || "";
     $("export-results").disabled = !tab.result || tab.running;
     $("export-json").disabled = !tab.result || tab.running;
+    renderQuickPresets();
+  }
+
+  function renderQuickPresets() {
+    const tab = activeTab();
+    if (!tab || !state.bootstrap) return;
+    const mode = tab.config.data_mode;
+    const presets = state.bootstrap.examples_by_mode?.[mode] || [];
+    const running = state.tabs.find((item) => item.running);
+    const sourceAvailable = state.bootstrap.data_modes.some((item) => item.id === mode);
+    const unavailable = !sourceAvailable ? "Data source unavailable"
+      : mode === "demo" ? "Requires market-data source" : "Assets not in CSV dataset";
+    document.querySelectorAll("[data-quick-preset]").forEach((button) => {
+      const preset = presets.find((item) => item.id === button.dataset.quickPreset);
+      const selected = Boolean(preset && tab.presetId === preset.id && tab.presetSnapshot === fingerprint(tab.config));
+      const busy = selected && tab.running;
+      button.disabled = !preset || Boolean(running) || Boolean(tab.saving);
+      button.classList.toggle("active", selected);
+      button.classList.toggle("running", busy);
+      button.setAttribute("aria-pressed", String(selected));
+      button.setAttribute("aria-busy", String(busy));
+      button.querySelector(".quick-preset-detail").textContent = busy ? "Loading analysis…" : preset?.description || unavailable;
+      button.title = preset ? `Run ${preset.name} with its example settings` : unavailable;
+    });
+    $("quick-preset-note").textContent = running
+      ? `Loading data and calculating “${running.config.name}”. You can keep editing; run again if you change its settings.`
+      : tab.saving ? "Finishing the current save…"
+      : mode === "demo" ? "Run a complete example with synthetic data. Diversified needs assets outside this demo. Your edited portfolios stay in their own tabs."
+      : mode === "csv" ? "Run a complete example from your CSV dataset. Tiles need every constituent in the dataset. Your edited portfolios stay in their own tabs."
+      : "One click loads the example settings and runs the full analysis. Your edited portfolios stay in their own tabs.";
+  }
+
+  async function runQuickPreset(id) {
+    const current = activeTab();
+    if (!current || current.saving || state.tabs.some((tab) => tab.running)) return;
+    const preset = state.bootstrap.examples_by_mode?.[current.config.data_mode]?.find((item) => item.id === id);
+    if (!preset) return;
+    // Preserve saved portfolios, edited drafts and previous results. An untouched
+    // starter or unchanged quick-run tab can be reused without losing any work.
+    const samePreset = current.presetId === id && current.presetSnapshot === fingerprint(current.config);
+    const preserve = current.saved || (!samePreset && (current.dirty || current.result || current.needsRun));
+    const tab = makeTab(preset.config, preserve ? null : current.id);
+    tab.presetId = id;
+    tab.presetSnapshot = fingerprint(tab.config);
+    if (preserve) state.tabs.push(tab);
+    else state.tabs[state.tabs.indexOf(current)] = tab;
+    switchTab(tab.id);
+    markDirty(tab);
+    await runAnalysis();
   }
 
   function renderPositions() {
     const tab = activeTab();
     const container = $("positions");
     container.replaceChildren();
-    if (!tab.config.positions.length) container.append(el("p", "field-note", "Search for a company or ticker, or choose an example allocation."));
+    if (!tab.config.positions.length) container.append(el("p", "field-note", "Search for a company or ticker, or choose a quick-run tile."));
     tab.config.positions.forEach((position, index) => {
       const row = el("div", "position-row");
       row.dataset.symbol = position.symbol;
@@ -347,6 +396,7 @@
       : `${numberFormatter.format(cells)} simulated asset-return values. More paths use more memory; 4,000 is a useful starting size for large portfolios.`;
     $("simulation-budget-note").classList.toggle("warning-note", cells > limit);
     if ($("normalize-weights")) $("normalize-weights").disabled = !positions.length;
+    if ($("equal-weights")) $("equal-weights").disabled = !positions.length;
     const bySymbol = new Map(positions.map((item) => [item.symbol, item]));
     document.querySelectorAll("[data-position-symbol]").forEach((item) => {
       const position = bySymbol.get(item.dataset.positionSymbol);
@@ -359,32 +409,30 @@
     const tab = activeTab();
     const index = tab.config.positions.findIndex((item) => item.symbol === symbol);
     if (index < 0) return;
-    tab.config.positions.splice(index, 1);
+    tab.config.positions = window.PortfolioAllocation.remove(tab.config.positions, symbol);
     tab.config.duration_inputs = (tab.config.duration_inputs || []).filter((entry) => entry.symbol !== symbol);
-    // Rebuild rows before any summary reads them. Existing target weights stay explicit.
+    // Keep a valid remaining allocation fully invested, preserving relative weights.
     renderPositions();
     renderDurationInputs();
     markDirty(tab);
     const inputs = [...document.querySelectorAll("[data-weight-symbol]")];
     (inputs[Math.min(index, inputs.length - 1)] || $("asset-search")).focus();
-    toast(`${symbol} removed. Review the remaining weights before running.`);
+    const valid = tab.config.positions.every((position) => finite(position.weight) && position.weight > 0);
+    toast(!tab.config.positions.length ? `${symbol} removed. Add an asset to start again.`
+      : valid ? `${symbol} removed. Remaining weights scaled to 100%.`
+      : `${symbol} removed. Enter positive weights or choose Equal weight.`);
   }
 
-  function normalizeWeights() {
+  function normalizeWeights(equal = false) {
     const tab = activeTab();
-    const positions = tab.config.positions;
-    if (!positions.length) return;
-    const total = positions.reduce((sum, item) => sum + Math.max(0, finite(item.weight) ? item.weight : 0), 0);
-    // Allocate 10,000 basis points using largest remainders: displayed 2dp weights sum to 100%.
-    const exact = positions.map((item) => (total ? Math.max(0, finite(item.weight) ? item.weight : 0) / total : 1 / positions.length) * 10000);
-    const points = exact.map(Math.floor);
-    const order = exact.map((value, index) => ({ index, fraction: value - points[index] })).sort((a, b) => b.fraction - a.fraction);
-    let remainder = 10000 - points.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < remainder; i++) points[order[i % order.length].index]++;
-    positions.forEach((position, index) => { position.weight = points[index] / 10000; });
+    if (!tab.config.positions.length) return;
+    try {
+      tab.config.positions = equal ? window.PortfolioAllocation.equalize(tab.config.positions)
+        : window.PortfolioAllocation.normalize(tab.config.positions);
+    } catch (error) { toast(error.message, true); return; }
     renderPositions();
     markDirty(tab);
-    toast(total ? "Weights scaled proportionally to total 100%. Zero-weight rows still need a weight or removal." : "Capital split equally across the holdings.");
+    toast(equal ? "Capital split equally, rounded to 0.01% and totaling 100%." : "Weights scaled proportionally to total 100%.");
   }
 
   function hideSearch() {
@@ -460,11 +508,14 @@
     if (tab.config.positions.some((position) => position.symbol === symbol)) { toast(`${symbol} is already in this portfolio.`); return; }
     const maxAssets = state.bootstrap.limits?.assets || 40;
     if (tab.config.positions.length >= maxAssets) { toast(`This version supports up to ${maxAssets} assets per portfolio.`, true); return; }
-    tab.config.positions.push({ symbol, weight: tab.config.positions.length ? 0 : 1 });
+    try {
+      tab.config.positions = window.PortfolioAllocation.add(tab.config.positions, symbol);
+    } catch (error) { toast(error.message, true); return; }
     tab.names[symbol] = asset.name || symbol;
     hideSearch();
     $("asset-search").value = "";
-    $("search-status").textContent = `${symbol} added. Review its target weight.`;
+    const added = tab.config.positions.find((position) => position.symbol === symbol);
+    $("search-status").textContent = `${symbol} added at ${percent(added.weight, 2)}. Existing weights adjusted proportionally; you can edit them below.`;
     renderPositions();
     tab.holdingsExpanded = true;
     $("holdings-editor").open = true;
@@ -480,6 +531,12 @@
       button.setAttribute("aria-pressed", String(selected));
     });
     if ($("horizon-custom-years")) $("horizon-custom-years").value = $("horizon-years").value;
+    const months = Number($("block-months").value);
+    const custom = ![1, 3, 6, 12].includes(months);
+    $("block-length-note").textContent = (custom ? `Saved setting: ${months} months. ` : "")
+      + (months === 1 ? "Samples one month at a time, keeping all assets together. Month-to-month patterns are not retained."
+        : `Samples ${months} consecutive months together, keeping all assets together. Patterns across joined blocks are not retained.`)
+      + (custom ? " Choose a tile to change it." : "");
   }
 
   function ensureValidForm() {
@@ -511,7 +568,7 @@
   async function runAnalysis(event) {
     event?.preventDefault();
     const tab = activeTab();
-    if (!tab || tab.running || !ensureValidForm()) return;
+    if (!tab || state.tabs.some((item) => item.running) || !ensureValidForm()) return;
     const config = clone(tab.config);
     const snapshot = fingerprint(config);
     const request = ++tab.request;
@@ -544,7 +601,7 @@
       if (activeTab() === tab) toast(error.message, true);
     } finally {
       tab.running = false;
-      if (activeTab() === tab) renderStatus();
+      renderStatus();
     }
   }
 
@@ -1090,7 +1147,7 @@
     $("empty-state").querySelector("h2").textContent = activeTab()?.needsRun ? "Ready for the updated allocation." : "Give your portfolio a starting point.";
     $("empty-state").querySelector("p:not(.eyebrow)").textContent = activeTab()?.needsRun
       ? "The previous result has been cleared. Run analysis to calculate the portfolio currently shown in the builder."
-      : "Choose an example or add your own assets. Set the weights, contributions, and time horizon, then run an analysis.";
+      : "Choose a quick run for a complete example analysis, or add your own assets and set the weights, contributions, and time horizon.";
     ["main-chart", "allocation-chart", "sector-chart", "drawdown-chart", "correlation-chart", "rates-chart"].forEach((id) => {
       chartJobs.delete(id);
       if (window.Plotly && $(id).data) Plotly.purge(id);
@@ -1281,18 +1338,7 @@
     $("rename-portfolio").addEventListener("click", () => { $("rename-input").value = activeTab().config.name; $("rename-dialog").showModal(); $("rename-input").select(); });
     $("rename-cancel").addEventListener("click", () => $("rename-dialog").close());
     $("rename-form").addEventListener("submit", (event) => { event.preventDefault(); const name = $("rename-input").value.trim(); if (!name) return; activeTab().config.name = name; markDirty(); $("rename-dialog").close(); });
-    $("example-select").addEventListener("change", (event) => {
-      const example = state.bootstrap.examples[Number(event.target.value)];
-      if (!example || event.target.value === "") return;
-      const tab = activeTab();
-      if (tab.dirty && !window.confirm("Replace this portfolio's unsaved settings with the example?")) { event.target.value = ""; return; }
-      const mode = tab.config.data_mode;
-      tab.config = { ...clone(state.bootstrap.default_config), ...clone(example.config), name: example.name, data_mode: example.config.data_mode || mode, end_month: null, duration_inputs: [] };
-      tab.holdingsExpanded = tab.config.positions.length <= 10;
-      renderForm();
-      markDirty(tab);
-      toast(`Loaded ${example.name}. Run analysis to update the results.`);
-    });
+    document.querySelectorAll("[data-quick-preset]").forEach((button) => button.addEventListener("click", () => runQuickPreset(button.dataset.quickPreset)));
     const numericFields = { "initial-capital": "initial_capital", "contribution-amount": "contribution_amount", "lookback-years": "lookback_years", "horizon-years": "horizon_years", "simulation-paths": "paths", "block-months": "block_months", "random-seed": "seed" };
     Object.entries(numericFields).forEach(([id, key]) => $(id).addEventListener("input", (event) => { activeTab().config[key] = event.target.value === "" ? null : Number(event.target.value); markDirty(); }));
     const textFields = { "contribution-frequency": "contribution_frequency", "rebalance": "rebalance", "end-month": "end_month" };
@@ -1327,7 +1373,8 @@
       const button = event.target.closest("[data-remove-symbol]");
       if (button) { event.preventDefault(); removeAsset(button.dataset.removeSymbol); }
     });
-    $("normalize-weights")?.addEventListener("click", normalizeWeights);
+    $("normalize-weights")?.addEventListener("click", () => normalizeWeights());
+    $("equal-weights")?.addEventListener("click", () => normalizeWeights(true));
     document.querySelectorAll("[data-choice-target]").forEach((button) => button.addEventListener("click", () => {
       const input = $(button.dataset.choiceTarget);
       if (!input) return;
@@ -1481,7 +1528,6 @@
       $("fred-notice").hidden = !fredEnabled;
       $("open-rate-history").hidden = !fredEnabled;
       $("data-mode").replaceChildren(...bootstrap.data_modes.map((mode) => { const option = el("option", "", mode.label); option.value = mode.id; return option; }));
-      bootstrap.examples.forEach((example, index) => { const option = el("option", "", example.name); option.value = String(index); $("example-select").append(option); });
       state.tabs = (bootstrap.portfolios || []).map((saved) => {
         const tab = makeTab({ ...clone(bootstrap.default_config), ...saved.config, name: saved.name }, saved.id, true);
         if (saved.migration_note) { tab.migrationNote = saved.migration_note; tab.savedSnapshot = null; tab.dirty = true; }
@@ -1495,7 +1541,7 @@
       bindEvents();
       switchTab(state.active);
       $("app-shell").setAttribute("aria-busy", "false");
-      // A fresh live workspace displays the preset; data is fetched only on Run.
+      // Opening the editor does not download histories; Run and the quick tiles do.
     } catch (error) {
       $("app-shell").setAttribute("aria-busy", "false");
       $("error-banner").textContent = `Could not initialize the workspace: ${error.message}`;

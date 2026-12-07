@@ -7,6 +7,7 @@
   <meta name="description" content="Build a portfolio, inspect its historical behavior, and explore transparent, model-conditioned outcomes.">
   <title>Portfolio Builder</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=version) }}">
+  <script defer src="{{ url_for('static', filename='js/allocation.js', v=version) }}"></script>
   <script defer src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </head>
 <body>
@@ -31,12 +32,38 @@
     <aside class="builder-sidebar" aria-labelledby="builder-heading">
       <div class="sidebar-heading"><div><p class="eyebrow">YOUR ALLOCATION</p><h2 id="builder-heading">Build a portfolio</h2></div><span class="currency-tag">USD</span></div>
       <form id="portfolio-form">
+        <div class="form-section quick-run-section">
+          <div class="section-label"><h3 id="quick-runs-heading">Quick runs</h3><span class="muted">Choose &amp; run</span></div>
+          <div class="quick-preset-grid" id="quick-presets" role="group" aria-labelledby="quick-runs-heading" aria-describedby="quick-preset-note">
+            <button class="quick-preset" type="button" data-quick-preset="diversified" aria-pressed="false" disabled><span class="quick-preset-title">Diversified</span><span class="quick-preset-detail">15 assets</span></button>
+            <button class="quick-preset" type="button" data-quick-preset="balanced" aria-pressed="false" disabled><span class="quick-preset-title">Balanced</span><span class="quick-preset-detail">5 assets</span></button>
+            <button class="quick-preset" type="button" data-quick-preset="equity" aria-pressed="false" disabled><span class="quick-preset-title">Equity</span><span class="quick-preset-detail">4 stocks</span></button>
+            <button class="quick-preset" type="button" data-quick-preset="two-fund" aria-pressed="false" disabled><span class="quick-preset-title">Two-fund</span><span class="quick-preset-detail">2 funds</span></button>
+          </div>
+          <p class="field-note" id="quick-preset-note" aria-live="polite">Choose an allocation to load its data and run the full analysis.</p>
+        </div>
+
         <div class="form-section">
+          <div class="section-label"><h3>Holdings</h3><span id="holding-count" class="muted">0 assets</span></div>
           <label for="data-mode">Data source</label>
           <select id="data-mode" name="data_mode"></select>
           <p class="field-note" id="source-note">Loading available sources…</p>
-          <label class="spaced-label" for="example-select">Start with an example</label>
-          <select id="example-select"><option value="">Choose an allocation</option></select>
+          <label class="visually-hidden" for="asset-search">Search a ticker or company name</label>
+          <div class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="asset-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Search ticker or company" autocomplete="off" maxlength="80" aria-controls="search-results" aria-expanded="false"><button id="search-button" type="button">Find</button></div>
+          <div class="search-results" id="search-results" role="listbox" aria-label="Asset search results" hidden></div>
+          <p class="field-note" id="search-status" aria-live="polite"></p>
+          <details class="holdings-editor" id="holdings-editor" open>
+            <summary><span>Edit selected holdings</span><span id="holdings-editor-count" class="optional"></span></summary>
+            <div class="position-head" aria-hidden="true"><span>Asset / allocation</span><span>Weight</span></div>
+            <div id="positions"></div>
+          </details>
+          <div class="weight-total"><span>Total allocation</span><strong id="weight-total">0.00%</strong></div>
+          <div class="weight-actions">
+            <button class="button button-quiet" id="equal-weights" type="button" title="Give every selected asset the same weight">Equal weight</button>
+            <button class="button button-quiet normalize-weights" id="normalize-weights" type="button" title="Scale the current weights to total 100%">Normalize</button>
+          </div>
+          <p class="field-note" id="weight-note">Weights must total 100%.</p>
+          <p class="field-note allocation-help">New assets receive a share of the allocation automatically. You can edit every weight.</p>
         </div>
 
         <div class="form-section">
@@ -55,22 +82,6 @@
             </div>
           </fieldset>
           <p class="field-note">Deposits arrive at period end, at target weights.</p>
-        </div>
-
-        <div class="form-section">
-          <div class="section-label"><h3>Holdings</h3><span id="holding-count" class="muted">0 assets</span></div>
-          <label class="visually-hidden" for="asset-search">Search a ticker or company name</label>
-          <div class="search-box"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="asset-search" type="search" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" placeholder="Search ticker or company" autocomplete="off" maxlength="80" aria-controls="search-results" aria-expanded="false"><button id="search-button" type="button">Find</button></div>
-          <div class="search-results" id="search-results" role="listbox" aria-label="Asset search results" hidden></div>
-          <p class="field-note" id="search-status" aria-live="polite"></p>
-          <details class="holdings-editor" id="holdings-editor" open>
-            <summary><span>Edit selected holdings</span><span id="holdings-editor-count" class="optional"></span></summary>
-            <div class="position-head" aria-hidden="true"><span>Asset / allocation</span><span>Weight</span></div>
-            <div id="positions"></div>
-          </details>
-          <div class="weight-total"><span>Total allocation</span><strong id="weight-total">0.00%</strong></div>
-          <button class="button button-quiet normalize-weights" id="normalize-weights" type="button">Normalize to 100%</button>
-          <p class="field-note" id="weight-note">Weights must total 100%.</p>
         </div>
 
         <div class="form-section">
@@ -104,12 +115,23 @@
               <button type="button" class="choice-tile" data-choice-target="rebalance" data-choice-value="none" aria-pressed="false">None</button>
             </div>
           </fieldset>
+          <fieldset class="choice-field">
+            <legend>Bootstrap block length</legend>
+            <input id="block-months" name="block_months" type="hidden" value="3">
+            <div class="choice-grid choice-grid-four" role="group" aria-label="Bootstrap block length" aria-describedby="block-length-note">
+              <button type="button" class="choice-tile" data-choice-target="block-months" data-choice-value="1" aria-pressed="false"><strong>1</strong><span>month</span></button>
+              <button type="button" class="choice-tile" data-choice-target="block-months" data-choice-value="3" aria-pressed="true"><strong>3</strong><span>months</span></button>
+              <button type="button" class="choice-tile" data-choice-target="block-months" data-choice-value="6" aria-pressed="false"><strong>6</strong><span>months</span></button>
+              <button type="button" class="choice-tile" data-choice-target="block-months" data-choice-value="12" aria-pressed="false"><strong>12</strong><span>months</span></button>
+            </div>
+            <p class="field-note" id="block-length-note">Consecutive months sampled together. Longer blocks retain more short-term patterns.</p>
+          </fieldset>
         </div>
 
         <details class="advanced-settings form-section">
           <summary>Model &amp; assumptions</summary>
           <p class="field-note">Joint block bootstrap. Historical months are sampled in blocks, with every asset kept together.</p>
-          <div class="field-grid"><div><label for="simulation-paths">Simulated paths</label><select id="simulation-paths" name="paths"><option value="200">200</option><option value="500">500</option><option value="1000">1,000</option><option value="4000">4,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select></div><div><label for="block-months">Block length</label><select id="block-months" name="block_months"><option value="1">1 month</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></div></div>
+          <label for="simulation-paths">Simulated paths</label><select id="simulation-paths" name="paths"><option value="200">200</option><option value="500">500</option><option value="1000">1,000</option><option value="4000">4,000</option><option value="5000">5,000</option><option value="10000">10,000</option></select>
           <p class="field-note" id="simulation-budget-note">Larger portfolios need more memory. Start with 4,000 paths.</p>
           <div class="field-grid"><div><label for="random-seed">Random seed</label><input id="random-seed" name="seed" type="number" min="0" max="4294967295" step="1" required></div><div><label for="end-month">End month <span class="optional">optional</span></label><input id="end-month" name="end_month" type="month"></div></div>
           <label class="spaced-label" for="risk-free-rate">Annual risk-free override <span class="optional">%</span></label>
@@ -140,7 +162,7 @@
 
       <section class="empty-state panel" id="empty-state">
         <svg viewBox="0 0 280 100" class="empty-visual" aria-hidden="true"><path class="empty-grid" d="M0 25H280M0 50H280M0 75H280M45 0V100M95 0V100M145 0V100M195 0V100M245 0V100"/><path class="empty-band" d="M12 76 50 68 88 72 126 50 164 54 200 25 236 16 270 1V65L236 62 200 70 164 76 126 70 88 85 50 80 12 84Z"/><path class="empty-path" d="M12 80 50 74 88 78 126 60 164 65 200 47 236 39 270 31"/></svg>
-        <p class="eyebrow">FROM ALLOCATION TO CONTEXT</p><h2>Give your portfolio a starting point.</h2><p>Choose an example or add your own assets. Set the weights, contributions, and time horizon, then run an analysis.</p>
+        <p class="eyebrow">FROM ALLOCATION TO CONTEXT</p><h2>Give your portfolio a starting point.</h2><p>Choose a quick run for a complete example analysis, or add your own assets and set the weights, contributions, and time horizon.</p>
         <div class="empty-features"><span>Historical returns</span><span>Simulated outcomes</span><span>Known exposures</span></div>
       </section>
 
@@ -150,7 +172,7 @@
         <section class="panel main-chart-panel" aria-labelledby="main-chart-title">
           <div class="panel-heading"><div><p class="eyebrow">THE PORTFOLIO OVER TIME</p><h2 id="main-chart-title">History &amp; possible outcomes</h2></div></div>
           <div class="chart-toolbar" aria-label="Chart controls">
-            <div class="segmented-control" role="group" aria-label="Future distribution view"><button type="button" class="active" data-chart-view="bands" aria-pressed="true">Percentile bands</button><button type="button" data-chart-view="density" aria-pressed="false">Distribution surface</button></div>
+            <div class="segmented-control" role="group" aria-label="Future distribution view"><button type="button" class="active" data-chart-view="density" aria-pressed="true">Distribution surface</button><button type="button" data-chart-view="bands" aria-pressed="false">Percentile bands</button></div>
             <div class="chart-scale-controls"><span class="toolbar-label" id="chart-scale-label">Scale</span><div class="segmented-control" role="group" aria-labelledby="chart-scale-label"><button type="button" data-chart-scale="linear" aria-pressed="false">Linear</button><button type="button" class="active" data-chart-scale="log" aria-pressed="true">Log</button></div><button type="button" class="button button-quiet" id="chart-full-range" aria-pressed="false">All simulated outcomes</button><button type="button" class="button button-quiet" id="chart-reset" title="Reset the chart zoom">Reset view</button></div>
           </div>
           <div class="chart-conventions"><span><i class="legend-line history-line"></i>History rebased to 100 at the anchor</span><span><i class="legend-line future-line"></i>Future wealth indexed to starting capital</span></div>

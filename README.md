@@ -4,7 +4,7 @@
 
 **Author:** Ethan Gyetvai  
 **Course:** CS50x Final Project  
-**Version:** 1.4
+**Version:** 1.5
 
 ## Description
 
@@ -16,11 +16,15 @@ The application is built with Python and Flask, using NumPy and pandas for numer
 
 A new local workspace opens in live Yahoo Finance mode with an illustrative allocation of 15 assets: 13 stocks and two Treasury bond ETFs. The public deployment configuration instead starts with a visibly labeled synthetic demonstration; market-data adapters can be configured separately after reviewing their access and display terms. Users can search available investments by company name or ticker, add or remove securities, and assign their own weights. Portfolios support up to 40 selected assets, subject to simulation resource limits. Users can specify starting capital, recurring contributions, contribution frequency, rebalancing frequency, a historical window of 5, 10, or 15 years, and a future horizon of 1 to 10 years.
 
-Clicking **Run analysis** retrieves the required data and calculates the results. Each portfolio has its own tab and configuration. Users can save portfolios to the application's SQLite database and export results in CSV or JSON format. Saves belong to a browser workspace identified by a cookie, not an account; clearing cookies or switching browsers does not recover that workspace. Changing the allocation or calculation settings clears previous results so that an outdated analysis is not mistaken for the current portfolio.
+Four **Quick runs** tiles load an example and immediately retrieve its required data and calculate results: Diversified (15 assets), Balanced (5 assets), Equity (4 stocks), and Two-fund. They respect the selected data source. Diversified is unavailable in the nine-asset synthetic demo; CSV presets need every constituent in the local manifest. Opening the page itself does not download market histories. Saved portfolios, edited drafts, and previous results are preserved in their own tabs when another example is opened.
+
+Adding a security gives it `1 / (existing asset count + 1)` of the allocation and scales the existing weights proportionally. For example, adding a third holding to a 60% / 40% portfolio produces 40% / 26.67% / 33.33%. Removing a holding rescales valid remaining weights to 100%. **Equal weight** splits capital evenly; **Normalize** rescales positive weights while retaining their proportions. These editable starting weights use 0.01% increments and are not optimized allocations or recommendations. Incomplete manual weights remain explicit until corrected.
+
+Clicking **Run analysis** calculates a custom configuration. Each portfolio has its own tab and configuration. Users can save portfolios to the application's SQLite database and export results in CSV or JSON format. Saves belong to a browser workspace identified by a cookie, not an account; clearing cookies or switching browsers does not recover that workspace. Changing the allocation or calculation settings clears previous results so that an outdated analysis is not mistaken for the current portfolio.
 
 The dashboard displays annualized return (CAGR), cumulative return, annualized volatility, monthly maximum drawdown, and the Sharpe ratio. The holdings table includes individual security statistics on the same historical window. Additional visualizations show target allocations, known sector exposure, drawdowns, return correlations, and disclosed indirect holdings through ETFs. ETF constituents are distinguished from directly selected investments, and incomplete fund coverage remains explicitly identified.
 
-The main chart connects normalized historical performance with simulated future wealth. Users can switch between percentile bands and a probability-mass distribution surface, choose linear or logarithmic scaling, select historical asset lines, and inspect the full simulated range. Historical indices meet at 100 at the common data anchor by construction. The future starts at the user's initial capital, not the historical portfolio's ending value.
+The main chart connects normalized historical performance with simulated future wealth. It initially shows the probability-mass distribution surface on a logarithmic scale, with the existing central-range focus. Users can switch to percentile bands, choose linear scaling, select historical asset lines, and inspect the full simulated range. Historical indices meet at 100 at the common data anchor by construction. The future starts at the user's initial capital, not the historical portfolio's ending value.
 
 ## Financial methodology and design decisions
 
@@ -33,6 +37,8 @@ A shared accounting engine updates each holding by its monthly return, adds any 
 ### Joint block-bootstrap simulation
 
 The future model uses a joint moving-block bootstrap. Instead of assuming that returns are normally distributed or sampling each security independently, it randomly selects contiguous blocks of historical monthly returns across all assets together. This preserves observed cross-asset dependence and some short-term temporal relationships within each block.
+
+Visible tiles select 1-, 3-, 6- or 12-month blocks, with three months as the default. One-month sampling keeps assets together but does not retain month-to-month patterns. Longer blocks preserve consecutive observations within each sampled block; dependence across joined blocks is not preserved. These are scenario assumptions, not automatically calibrated choices. Previously saved custom block lengths accepted by the engine remain preserved and displayed.
 
 The model repeats this process for thousands of paths, applying the same contribution and rebalancing rules to each path. The default starter configuration generates 4,000 paths. The application summarizes the resulting wealth distribution using the 5th, 25th, 50th, 75th, and 95th percentiles and probability mass in value bins. A configurable random seed makes the simulation reproducible when its inputs and settings remain unchanged.
 
@@ -67,6 +73,7 @@ Users can override the benchmark with an explicit effective annual risk-free rat
 | `templates/index.html` | Main application HTML and interface controls. |
 | `static/css/styles.css` | Dark-theme layout, styling, and responsive presentation. |
 | `static/js/app.js` | Portfolio tabs, search, form state, API interactions, and Plotly charts. |
+| `static/js/allocation.js` | Pure, tested helpers for positive weights and exact displayed allocation totals. |
 | `examples/` | Synthetic fixture generation and command-line analysis examples. |
 | `data/` | Offline demonstration fixtures and CSV input documentation. |
 | `tests/` | Automated tests for accounting, metrics, models, validation, providers, storage, and application routes. |
@@ -94,9 +101,9 @@ python3.12 -m venv .venv
 .venv/bin/python serve.py
 ```
 
-Open http://127.0.0.1:5000, review the starter allocation, and click **Run analysis**. Live requests may take time depending on provider availability and caching. Stop the server with Ctrl+C.
+Open http://127.0.0.1:5000 and choose a **Quick runs** tile, or edit the starter allocation and click **Run analysis**. Live requests may take time depending on provider availability and caching. Stop the server with Ctrl+C.
 
-For offline use, choose the synthetic demo data source and a compatible example such as **Balanced allocation**. Demo prices and holdings are invented teaching fixtures, not actual market observations. Custom adjusted-price CSV inputs are also supported; see [the CSV input guide](data/csv/README.md).
+For offline use, choose the synthetic demo data source and a compatible tile such as **Balanced**. Demo prices and holdings are invented teaching fixtures, not actual market observations. Custom adjusted-price CSV inputs are also supported; see [the CSV input guide](data/csv/README.md).
 
 An optional `FRED_API_KEY` can be configured in a private `.env` file using `.env.example` as a template. The provider can use FRED's public download endpoint without a key, but the applicable source terms still matter. Persistent FRED caching is disabled by default. See [Data sources and permissions](docs/DATA_SOURCES.md) before publishing provider-backed results.
 
@@ -116,6 +123,8 @@ Run the automated test suite from the project root using the virtual environment
 
 On macOS or Linux, use `.venv/bin/python -m pytest -q`. The tests cover deterministic calculations, data alignment, validation, benchmark handling, portfolio accounting, reproducibility, and web application behavior. A passing suite does not guarantee the correctness of all external market observations or future investment outcomes.
 
+For frontend allocation tests, install Node.js 24 and run `node --test tests/js/*.test.cjs`. These tests use Node's built-in test runner and need no npm packages. Node is needed for these checks, not for running the Flask application.
+
 ## Sources and limitations
 
 - [Yahoo Finance](https://finance.yahoo.com/) through the [yfinance](https://ranaroussi.github.io/yfinance/) Python library, for adjusted prices and available security metadata.
@@ -128,4 +137,4 @@ Portfolio Builder is an educational and research application, not a brokerage pl
 
 I defined the project concept and requirements, directed feature selection and interface revisions, assembled and customized the application locally, worked through testing and troubleshooting, and recorded and edited the demonstration video. OpenAI's ChatGPT provided substantial assistance with architecture, generated substantial portions of the HTML, CSS, JavaScript, automated tests, and documentation, and assisted with debugging and subsequent version updates. This was not solely unaided implementation.
 
-The v1.4 production preparation was also AI-assisted, including Python server/configuration changes, tests, deployment configuration and documentation. The changes are intended to be reviewed through the repository's pull-request workflow.
+The v1.4 production preparation and v1.5 interface update were also AI-assisted, including server/configuration changes, allocation controls, tests, deployment configuration and documentation. The changes are intended to be reviewed through the repository's pull-request workflow.

@@ -5,7 +5,7 @@ This is a same-origin browser API, not a credentialed public data service. Start
 | Method and path | Request | Result |
 | --- | --- | --- |
 | `GET /health` | None | Version and basic database readiness; no external provider call. |
-| `GET /api/bootstrap` | None | Workspace portfolios, CSRF token, available modes, examples, defaults and current limits. |
+| `GET /api/bootstrap` | None | Workspace portfolios, CSRF token, available modes, examples, `examples_by_mode`, defaults and current limits. |
 | `GET /api/search` | `q` of 1–80 characters; `mode` | Available ticker/name matches from the selected enabled provider. |
 | `POST /api/analyze` | Complete portfolio configuration | Historical statistics, scenarios, exposures, sources, assumptions and input snapshot. |
 | `POST /api/portfolios` | `{name, config, id?}` | Saved portfolio record; omitting `id` creates a new record. |
@@ -16,7 +16,9 @@ This is a same-origin browser API, not a credentialed public data service. Start
 
 Use the configuration object returned by bootstrap as the starting contract. Positions contain `symbol` and fractional `weight`; weights must total one. Configuration includes capital, contributions, frequencies, lookback, horizon, paths, block length, seed, optional manual risk-free rate, data mode and optional duration inputs. See `PortfolioConfig.from_dict` and `validate_duration_inputs` for exact validation. Unknown or unavailable values are not silently supplied by the browser.
 
-Result `schema_version` remains `1.0` in release 1.4. A JSON `null` represents an unavailable/undefined statistic; it is not zero. Read `warnings`, `synthetic`, `provenance`, `as_of` and `history.risk_free` alongside values. An input hash fingerprints aligned returns, not every external fact; benchmark provenance has its own identity.
+`examples_by_mode` maps enabled source IDs to quick-run choices. Entries contain stable `id`, `title`, `description`, `name`, and complete `config`. The IDs are `diversified`, `balanced`, `equity`, and `two-fund`; a missing entry means that preset is unavailable for that source. Demo omits `diversified`, and CSV includes only presets whose constituents appear in its local manifest. Preset configs use the current host's simulation budget. Bootstrap loads metadata only; `POST /api/analyze` obtains the required observations. The original `examples` field remains an alias for the initial mode's choices.
+
+Result `schema_version` remains `1.0` in release 1.5. A JSON `null` represents an unavailable/undefined statistic; it is not zero. Read `warnings`, `synthetic`, `provenance`, `as_of` and `history.risk_free` alongside values. An input hash fingerprints aligned returns, not every external fact; benchmark provenance has its own identity.
 
 Typical errors are `400` for invalid input, `403` for CSRF failure, `404` for a portfolio outside the current workspace, `413` for an oversized request, `422` for unusable data, `429` for a busy service or request limit, and `503` for a disabled optional service or failed readiness check. Respect `Retry-After` when supplied. Errors do not authorize retrying a rejected data source through another endpoint.
 

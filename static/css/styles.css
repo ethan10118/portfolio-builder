@@ -97,6 +97,7 @@
 .choice-grid { display: grid; gap: 7px; min-width: 0; }
 .choice-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choice-grid-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .choice-tile {
   display: flex;
   flex-direction: column;
@@ -396,6 +397,58 @@ body:has(dialog[open]) { overflow: hidden; }
 .latest-macro { margin-top: 21px; padding-top: 17px; border-top: 1px solid var(--border); }
 .latest-macro > summary { margin-bottom: 11px; }
 
+/* v1.5: quick runs lead into a single, editable portfolio workflow. */
+.quick-run-section { background: #11202b; }
+.quick-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.quick-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 13px 12px;
+  border: 1px solid #385063;
+  border-radius: 7px;
+  background: #142634;
+  color: #d8e8f1;
+  text-align: left;
+  line-height: 1.4;
+  transition: background .15s ease, border-color .15s ease;
+}
+.quick-preset-title { font-size: .9375rem; font-weight: 600; }
+.quick-preset-detail { font-size: .8125rem; color: #a4bece; }
+.quick-preset:hover:not(:disabled) { border-color: #73baa9; background: #193931; }
+.quick-preset[aria-pressed="true"] {
+  border-color: #63bba2;
+  background: #17392f;
+  box-shadow: inset 0 0 0 1px #63bba230;
+}
+.quick-preset[aria-pressed="true"] .quick-preset-title { color: #c2f2e2; }
+.quick-preset[aria-pressed="true"] .quick-preset-detail { color: #9dd2bf; }
+.quick-preset[aria-busy="true"] { border-color: var(--mint); cursor: progress; opacity: 1; }
+.quick-preset:disabled:not([aria-busy="true"]) { opacity: .55; cursor: not-allowed; }
+#quick-preset-note { margin-bottom: 0; }
+#source-note { margin-bottom: 17px; }
+.weight-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.weight-actions .button {
+  flex: 1 1 90px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 10px;
+  font-size: .875rem;
+}
+.allocation-help { margin-top: 10px; }
+#block-length-note { margin-bottom: 0; }
+.choice-grid-four .choice-tile { padding-left: 3px; padding-right: 3px; }
+.choice-grid-four .choice-tile > span { font-size: .75rem; }
+
 @media (max-width: 1100px) {
   .app-header .brand { font-size: 2rem; }
   .app-header > .local-label { font-size: .75rem; }
@@ -413,6 +466,8 @@ body:has(dialog[open]) { overflow: hidden; }
   .chart-rate-history { height: 315px; }
 }
 @media (max-width: 680px) {
+  /* The stacked flex layout must not size this column to Plotly's content width. */
+  .analysis-main { width: 100%; align-self: stretch; }
   .app-header { min-height: 143px; gap: 9px; }
   .app-header .brand { grid-row: 1; font-size: 2.05rem; }
   .app-header > .local-label { grid-column: 1; grid-row: 2; justify-self: center; font-size: .75rem; }

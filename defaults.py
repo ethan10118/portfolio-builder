@@ -47,6 +47,7 @@ DEFAULT_CONFIG = {
 
 
 def examples(data_mode="live"):
+    """Return named quick-run choices without loading any market data."""
     balanced = deepcopy(DEMO_CONFIG)
     balanced["data_mode"] = data_mode
     stocks = deepcopy(balanced)
@@ -56,7 +57,17 @@ def examples(data_mode="live"):
     simple = deepcopy(balanced)
     simple.update(name="Two-fund portfolio", positions=[{"symbol": "VTI", "weight": .60},
                                                        {"symbol": "IEF", "weight": .40}])
-    presets = [balanced, stocks, simple]
-    if data_mode == "live":
-        presets.insert(0, deepcopy(DEFAULT_CONFIG))
-    return [{"name": p["name"], "config": p} for p in presets]
+    presets = [
+        ("balanced", "Balanced", "5 assets", balanced),
+        ("equity", "Equity", "4 stocks", stocks),
+        ("two-fund", "Two-fund", "2 funds", simple),
+    ]
+    if data_mode in {"live", "csv"}:
+        diversified = deepcopy(DEFAULT_CONFIG)
+        diversified["data_mode"] = data_mode
+        presets.insert(0, ("diversified", "Diversified", "15 assets", diversified))
+    return [
+        {"id": preset_id, "title": title, "description": description,
+         "name": config["name"], "config": config}
+        for preset_id, title, description, config in presets
+    ]

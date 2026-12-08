@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.1
+
+- Fixed quick runs silently restoring three-month bootstrap blocks after another length was selected. Quick runs now keep the selected block length and data source while loading the other example settings.
+- Displayed the executed block length beside the distribution and ending outcomes, added it to readable CSV metadata, and clarified when the selected setting requires a new analysis.
+- Explained that chart ranges and color scales refit per run; a similar silhouette does not mean the numerical distribution is unchanged.
+- Added regression coverage for same-input block changes and reproducibility, including joint contiguous sampling with partial final blocks. The bootstrap sampler, financial calculations and chart scaling are unchanged.
+
 ## 1.5.0
 
 Portfolio editing and quick-run workflow:

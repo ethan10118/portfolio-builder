@@ -17,6 +17,7 @@
   const activeTab = () => state.tabs.find((tab) => tab.id === state.active);
   const newId = () => `draft-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
   const plotText = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const blockLabel = (months) => window.PortfolioPresets.validBlockLength(months) ? `${months}-month blocks` : "block length unavailable";
 
   function el(tag, className = "", text = null) {
     const element = document.createElement(tag);
@@ -62,7 +63,7 @@
     if (!chartLibraryPromise) {
       chartLibraryPromise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = `/vendor/plotly.min.js?v=${encodeURIComponent(state.bootstrap?.version || "1.5.0")}`;
+        script.src = `/vendor/plotly.min.js?v=${encodeURIComponent(state.bootstrap?.version || "1.5.1")}`;
         script.async = true;
         let timer;
         const fail = () => {
@@ -82,7 +83,7 @@
   function makeTab(config, id = null, saved = false) {
     const clean = clone(config);
     clean.duration_inputs ||= [];
-    return { id: id || newId(), saved, config: clean, savedSnapshot: saved ? fingerprint(clean) : null, dirty: false, result: null, resultSnapshot: null, running: false, request: 0, error: null, names: {}, needsRun: false, visibleAssets: null, correlationAssets: null, tableView: "selected", tableFilter: "", tableSort: "weight", tableDirection: "desc", holdingsExpanded: clean.positions.length <= 10, migrationNote: null, presetId: null, presetSnapshot: null };
+    return { id: id || newId(), saved, config: clean, savedSnapshot: saved ? fingerprint(clean) : null, dirty: false, result: null, resultSnapshot: null, running: false, request: 0, error: null, names: {}, needsRun: false, visibleAssets: null, correlationAssets: null, tableView: "selected", tableFilter: "", tableSort: "weight", tableDirection: "desc", holdingsExpanded: clean.positions.length <= 10, migrationNote: null, presetId: null };
   }
 
   function markDirty(tab = activeTab()) {
@@ -272,6 +273,10 @@
     $("run-analysis").disabled = analysisBusy || !state.bootstrap.data_modes.some((mode) => mode.id === tab.config.data_mode);
     $("run-analysis").classList.toggle("running", tab.running);
     $("run-analysis").lastElementChild.textContent = tab.running ? "Running analysis…" : analysisBusy ? "Another portfolio is running…" : "Run analysis";
+    $("run-settings-note").textContent = tab.running
+      ? `Current selection: ${blockLabel(tab.config.block_months)}. Edits during a run need another run.`
+      : tab.result ? `Displayed run: ${blockLabel(tab.result.projection.model?.block_months)}.`
+      : `Selected: ${blockLabel(tab.config.block_months)}. Click Run analysis to apply your settings.`;
     $("save-portfolio").disabled = Boolean(tab.saving);
     $("save-portfolio").textContent = tab.saving ? "Saving…" : "Save portfolio";
     $("save-status").textContent = tab.dirty ? "Unsaved changes" : tab.saved ? "Saved for this browser. Clearing cookies loses access." : "Save to restore this portfolio in this browser";
@@ -296,7 +301,8 @@
       : mode === "demo" ? "Requires market-data source" : "Assets not in CSV dataset";
     document.querySelectorAll("[data-quick-preset]").forEach((button) => {
       const preset = presets.find((item) => item.id === button.dataset.quickPreset);
-      const selected = Boolean(preset && tab.presetId === preset.id && tab.presetSnapshot === fingerprint(tab.config));
+      const config = preset ? window.PortfolioPresets.withSelectedBlock(preset.config, tab.config.block_months) : null;
+      const selected = Boolean(preset && tab.presetId === preset.id && fingerprint(config) === fingerprint(tab.config));
       const busy = selected && tab.running;
       button.disabled = !preset || Boolean(running) || Boolean(tab.saving);
       button.classList.toggle("active", selected);
@@ -304,14 +310,17 @@
       button.setAttribute("aria-pressed", String(selected));
       button.setAttribute("aria-busy", String(busy));
       button.querySelector(".quick-preset-detail").textContent = busy ? "Loading analysis…" : preset?.description || unavailable;
-      button.title = preset ? `Run ${preset.name} with its example settings` : unavailable;
+      button.title = preset ? `Run ${preset.name} with ${blockLabel(config.block_months)} and its other example settings` : unavailable;
     });
+    const blockNote = window.PortfolioPresets.validBlockLength(tab.config.block_months)
+      ? `Your selected ${blockLabel(tab.config.block_months)} are kept; other example settings are loaded.`
+      : "Example settings are loaded, including the default block length.";
     $("quick-preset-note").textContent = running
       ? `Loading data and calculating “${running.config.name}”. You can keep editing; run again if you change its settings.`
       : tab.saving ? "Finishing the current save…"
-      : mode === "demo" ? "Run a complete example with synthetic data. Diversified needs assets outside this demo. Your edited portfolios stay in their own tabs."
-      : mode === "csv" ? "Run a complete example from your CSV dataset. Tiles need every constituent in the dataset. Your edited portfolios stay in their own tabs."
-      : "One click loads the example settings and runs the full analysis. Your edited portfolios stay in their own tabs.";
+      : mode === "demo" ? `Run an example with synthetic data. ${blockNote} Diversified needs assets outside this demo. Edited portfolios stay in their own tabs.`
+      : mode === "csv" ? `Run an example from your CSV dataset. ${blockNote} Tiles need every constituent. Edited portfolios stay in their own tabs.`
+      : `One click runs the full example analysis. ${blockNote} Edited portfolios stay in their own tabs.`;
   }
 
   async function runQuickPreset(id) {
@@ -319,13 +328,13 @@
     if (!current || current.saving || state.tabs.some((tab) => tab.running)) return;
     const preset = state.bootstrap.examples_by_mode?.[current.config.data_mode]?.find((item) => item.id === id);
     if (!preset) return;
+    const config = window.PortfolioPresets.withSelectedBlock(preset.config, current.config.block_months);
     // Preserve saved portfolios, edited drafts and previous results. An untouched
     // starter or unchanged quick-run tab can be reused without losing any work.
-    const samePreset = current.presetId === id && current.presetSnapshot === fingerprint(current.config);
+    const samePreset = current.presetId === id && fingerprint(config) === fingerprint(current.config);
     const preserve = current.saved || (!samePreset && (current.dirty || current.result || current.needsRun));
-    const tab = makeTab(preset.config, preserve ? null : current.id);
+    const tab = makeTab(config, preserve ? null : current.id);
     tab.presetId = id;
-    tab.presetSnapshot = fingerprint(tab.config);
     if (preserve) state.tabs.push(tab);
     else state.tabs[state.tabs.indexOf(current)] = tab;
     switchTab(tab.id);
@@ -825,6 +834,7 @@
   function renderMainChart(result) {
     const history = result.history;
     const projection = result.projection;
+    $("chart-model-label").textContent = `Joint bootstrap · ${blockLabel(projection.model?.block_months)}`;
     const initial = result.config.initial_capital;
     const toIndex = (values) => values.map((value) => value / initial * 100);
     const dates = projection.dates;
@@ -902,7 +912,7 @@
     $("chart-full-range").setAttribute("aria-pressed", String(state.chartRange === "full"));
     $("chart-view-note").textContent = (logarithmic ? "Log scale shows proportional changes. " : "Linear scale shows equal index changes. ")
       + (state.chartRange === "full" ? "The range includes every simulated outcome. " : "View fits history, deposits, and P5–P95; select All simulated outcomes for the full range. ")
-      + (bandMode ? "Drag to zoom; Reset view restores the default." : `Color = probability per ${logBins ? "logarithmic" : "equal-dollar"} value bin (${surface?.centers?.length || 0} bins), not density per dollar. Hover for amounts and probability.`);
+      + (bandMode ? "Drag to zoom; Reset view restores the default. Axes refit each run; compare the dollar percentiles below." : `Color = probability per ${logBins ? "logarithmic" : "equal-dollar"} value bin (${surface?.centers?.length || 0} bins), not density per dollar. Axes and colors refit each run; compare the dollar percentiles below.`);
     $("chart-anchor").textContent = `History ends ${dateLabel(result.as_of || end)}. Future starts at ${money(initial)}. All historical lines meet at 100 by normalization.`;
   }
 
@@ -929,7 +939,7 @@
       footer.append(loss);
     }
     const model = result.projection.model;
-    $("model-label").textContent = `${numberFormatter.format(model.paths || result.config.paths)} PATHS · ${result.config.horizon_years} YEARS · SEED ${model.seed ?? result.config.seed}`;
+    $("model-label").textContent = `${blockLabel(model.block_months).toUpperCase()} · ${numberFormatter.format(model.paths || result.config.paths)} PATHS · ${result.config.horizon_years} YEARS · SEED ${model.seed ?? result.config.seed}`;
   }
 
   function renderAllocation(result) {
@@ -1189,7 +1199,7 @@
     const tab = activeTab();
     const result = tab.result;
     if (!result) return;
-    const rows = [["Portfolio Builder analysis"], ["Portfolio", result.config.name], ["Run", result.run_id], ["Data anchor", result.as_of], ["Synthetic data", Boolean(result.synthetic)], ["Model", result.projection.model.id || result.config.model], ["Random seed", result.config.seed], ["Annual risk-free override", result.config.risk_free_rate ?? "automatic historical proxy"], ["Risk-free method", result.history.risk_free?.label || riskFreeNote(result)], ["Current form differs from this exported result", isStale(tab)], [], ["section", "date", "historical_wealth_usd", "historical_contributed_usd", "historical_return_index_anchor_100", "historical_drawdown", "future_p05_usd", "future_p25_usd", "future_p50_usd", "future_p75_usd", "future_p95_usd", "future_contributed_usd"]];
+    const rows = [["Portfolio Builder analysis"], ["Portfolio", result.config.name], ["Run", result.run_id], ["Data anchor", result.as_of], ["Synthetic data", Boolean(result.synthetic)], ["Model", result.projection.model.id || result.config.model], ["Executed block length (months)", result.projection.model.block_months ?? "unavailable"], ["Random seed", result.config.seed], ["Annual risk-free override", result.config.risk_free_rate ?? "automatic historical proxy"], ["Risk-free method", result.history.risk_free?.label || riskFreeNote(result)], ["Current form differs from this exported result", isStale(tab)], [], ["section", "date", "historical_wealth_usd", "historical_contributed_usd", "historical_return_index_anchor_100", "historical_drawdown", "future_p05_usd", "future_p25_usd", "future_p50_usd", "future_p75_usd", "future_p95_usd", "future_contributed_usd"]];
     result.history.dates.forEach((date, index) => rows.push(["history", date, result.history.wealth[index], result.history.contributed[index], result.history.portfolio_index[index], result.history.drawdown[index]]));
     result.projection.dates.forEach((date, index) => rows.push(["simulation", date, "", "", "", "", ...["p05", "p25", "p50", "p75", "p95"].map((key) => result.projection.quantiles[key][index]), result.projection.contributed[index]]));
     rows.push([], ["Selected asset metrics"], ["symbol", "weight", "cumulative_return", "cagr", "annualized_volatility", "sharpe_ratio", "max_drawdown"]);

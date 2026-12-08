@@ -193,3 +193,44 @@ def test_quick_preset_http_analysis_returns_every_selected_asset_and_block_lengt
         index = source.symbols.index(symbol)
         expected = 100 * source.prices[:, index] / source.prices[-1, index]
         np.testing.assert_allclose(result["history"]["asset_indices"][symbol], expected)
+
+
+def test_http_block_length_changes_projection_and_repeats_with_same_inputs(tmp_path):
+    """Changing only block length reaches the sampler, not just response metadata."""
+    source = PresetHistory()
+    app, _ = bootstrap(tmp_path, PROVIDERS={"live": source})
+    client = app.test_client()
+    boot = client.get("/api/bootstrap").get_json()
+    preset = next(item for item in boot["examples_by_mode"]["live"] if item["id"] == "balanced")
+    config = deepcopy(preset["config"])
+    config.update(paths=200, horizon_years=1, end_month="2026-10")
+
+    results = {}
+    for block_months in (1, 3, 6, 12, 1):
+        config["block_months"] = block_months
+        response = client.post(
+            "/api/analyze", json=config, headers={"X-CSRF-Token": boot["csrf_token"]}
+        )
+        assert response.status_code == 200, response.get_json()
+        result = response.get_json()
+        projection = result["projection"]
+        assert result["config"]["block_months"] == block_months
+        assert projection["model"]["block_months"] == block_months
+        assert projection["model"]["seed"] == config["seed"]
+
+        if results:
+            baseline = results[1]
+            assert result["config"] == {**baseline["config"], "block_months": block_months}
+            assert result["input_snapshot"] == baseline["input_snapshot"]
+            assert result["history"] == baseline["history"]
+
+        if block_months in results:
+            # Returning to the original setting reproduces its numerical result.
+            assert projection == results[block_months]["projection"]
+        else:
+            for previous in results.values():
+                # This nonconstant fixture has serial dependence. No claim is
+                # made that increasing block length must widen a distribution.
+                assert projection["quantiles"] != previous["projection"]["quantiles"]
+                assert projection["heatmap_log"]["mass"] != previous["projection"]["heatmap_log"]["mass"]
+            results[block_months] = result

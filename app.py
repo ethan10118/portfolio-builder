@@ -32,7 +32,7 @@ from storage import PortfolioStore, StoreError
 
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 
 
 class DisabledFredProvider:

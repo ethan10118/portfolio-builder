@@ -131,6 +131,8 @@
 
 /* Custom controls replace the floating Plotly modebar. */
 .main-chart-panel .panel-heading { flex-direction: row; align-items: center; }
+.bootstrap-label { border: 1px solid #365f54; border-radius: 6px; padding: 6px 9px; color: #b8e5d4; background: #142c27; font-family: var(--mono); font-size: .875rem; line-height: 1.5; white-space: normal; }
+.sidebar-actions .run-settings-note { margin: 0 0 10px; }
 .chart-toolbar {
   display: flex;
   align-items: center;

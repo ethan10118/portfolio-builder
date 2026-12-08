@@ -24,12 +24,18 @@ def history():
     return np.column_stack([first, -first / 2])
 
 
-def test_joint_sampling_preserves_asset_relationship_and_block_order():
-    paths = JointBlockBootstrap(3).sample(history(), 8, 40, 42).returns
+@pytest.mark.parametrize("block_months", [1, 3, 6, 12])
+def test_joint_sampling_preserves_asset_relationship_and_block_order(block_months):
+    # 29 months also exercises a partial final block for every length above 1.
+    sampled = JointBlockBootstrap(block_months).sample(history(), 29, 40, 42)
+    paths = sampled.returns
+    assert paths.shape == (40, 29, 2)
+    assert sampled.metadata["block_months"] == block_months
     np.testing.assert_allclose(paths[:, :, 1], -paths[:, :, 0] / 2)
-    for start in (0, 3):
-        np.testing.assert_allclose(np.diff(paths[:, start:start + 3, 0], axis=1), 0.001)
-    np.testing.assert_allclose(np.diff(paths[:, 6:8, 0], axis=1), 0.001)
+    for start in range(0, 29, block_months):
+        np.testing.assert_allclose(
+            np.diff(paths[:, start:start + block_months, 0], axis=1), 0.001
+        )
     assert paths.min() >= history().min()
     assert paths.max() <= history().max()
 

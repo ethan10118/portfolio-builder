@@ -8,6 +8,7 @@
   <title>Portfolio Builder</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css', v=version) }}">
   <script defer src="{{ url_for('static', filename='js/allocation.js', v=version) }}"></script>
+  <script defer src="{{ url_for('static', filename='js/presets.js', v=version) }}"></script>
   <script defer src="{{ url_for('static', filename='js/app.js', v=version) }}"></script>
 </head>
 <body>
@@ -141,6 +142,7 @@
         </details>
 
         <div class="sidebar-actions">
+          <p class="field-note run-settings-note" id="run-settings-note" aria-live="polite">Select a block length, then click Run analysis to apply it.</p>
           <button class="button button-primary run-button" id="run-analysis" type="submit"><span class="run-icon" aria-hidden="true">▶</span><span>Run analysis</span></button>
           <button class="button button-secondary" id="save-portfolio" type="button">Save portfolio</button>
           <p class="field-note" id="save-status">Save to restore this portfolio in this browser.</p>
@@ -170,7 +172,7 @@
         <section class="metrics-grid" aria-label="Historical performance metrics" id="metrics-grid"></section>
 
         <section class="panel main-chart-panel" aria-labelledby="main-chart-title">
-          <div class="panel-heading"><div><p class="eyebrow">THE PORTFOLIO OVER TIME</p><h2 id="main-chart-title">History &amp; possible outcomes</h2></div></div>
+          <div class="panel-heading"><div><p class="eyebrow">THE PORTFOLIO OVER TIME</p><h2 id="main-chart-title">History &amp; possible outcomes</h2></div><span class="bootstrap-label" id="chart-model-label"></span></div>
           <div class="chart-toolbar" aria-label="Chart controls">
             <div class="segmented-control" role="group" aria-label="Future distribution view"><button type="button" class="active" data-chart-view="density" aria-pressed="true">Distribution surface</button><button type="button" data-chart-view="bands" aria-pressed="false">Percentile bands</button></div>
             <div class="chart-scale-controls"><span class="toolbar-label" id="chart-scale-label">Scale</span><div class="segmented-control" role="group" aria-labelledby="chart-scale-label"><button type="button" data-chart-scale="linear" aria-pressed="false">Linear</button><button type="button" class="active" data-chart-scale="log" aria-pressed="true">Log</button></div><button type="button" class="button button-quiet" id="chart-full-range" aria-pressed="false">All simulated outcomes</button><button type="button" class="button button-quiet" id="chart-reset" title="Reset the chart zoom">Reset view</button></div>

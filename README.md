@@ -4,7 +4,7 @@
 
 **Author:** Ethan Gyetvai  
 **Course:** CS50x Final Project  
-**Version:** 1.5
+**Version:** 1.5.1
 
 ## Description
 
@@ -16,7 +16,7 @@ The application is built with Python and Flask, using NumPy and pandas for numer
 
 A new local workspace opens in live Yahoo Finance mode with an illustrative allocation of 15 assets: 13 stocks and two Treasury bond ETFs. The public deployment configuration instead starts with a visibly labeled synthetic demonstration; market-data adapters can be configured separately after reviewing their access and display terms. Users can search available investments by company name or ticker, add or remove securities, and assign their own weights. Portfolios support up to 40 selected assets, subject to simulation resource limits. Users can specify starting capital, recurring contributions, contribution frequency, rebalancing frequency, a historical window of 5, 10, or 15 years, and a future horizon of 1 to 10 years.
 
-Four **Quick runs** tiles load an example and immediately retrieve its required data and calculate results: Diversified (15 assets), Balanced (5 assets), Equity (4 stocks), and Two-fund. They respect the selected data source. Diversified is unavailable in the nine-asset synthetic demo; CSV presets need every constituent in the local manifest. Opening the page itself does not download market histories. Saved portfolios, edited drafts, and previous results are preserved in their own tabs when another example is opened.
+Four **Quick runs** tiles load an example and immediately retrieve its required data and calculate results: Diversified (15 assets), Balanced (5 assets), Equity (4 stocks), and Two-fund. They keep the selected data source and bootstrap block length while loading the other example settings. Diversified is unavailable in the nine-asset synthetic demo; CSV presets need every constituent in the local manifest. Opening the page itself does not download market histories. Saved portfolios, edited drafts, and previous results are preserved in their own tabs when another example is opened.
 
 Adding a security gives it `1 / (existing asset count + 1)` of the allocation and scales the existing weights proportionally. For example, adding a third holding to a 60% / 40% portfolio produces 40% / 26.67% / 33.33%. Removing a holding rescales valid remaining weights to 100%. **Equal weight** splits capital evenly; **Normalize** rescales positive weights while retaining their proportions. These editable starting weights use 0.01% increments and are not optimized allocations or recommendations. Incomplete manual weights remain explicit until corrected.
 
@@ -38,7 +38,9 @@ A shared accounting engine updates each holding by its monthly return, adds any 
 
 The future model uses a joint moving-block bootstrap. Instead of assuming that returns are normally distributed or sampling each security independently, it randomly selects contiguous blocks of historical monthly returns across all assets together. This preserves observed cross-asset dependence and some short-term temporal relationships within each block.
 
-Visible tiles select 1-, 3-, 6- or 12-month blocks, with three months as the default. One-month sampling keeps assets together but does not retain month-to-month patterns. Longer blocks preserve consecutive observations within each sampled block; dependence across joined blocks is not preserved. These are scenario assumptions, not automatically calibrated choices. Previously saved custom block lengths accepted by the engine remain preserved and displayed.
+Visible tiles select 1-, 3-, 6- or 12-month blocks, with three months as the default. One-month sampling keeps assets together but does not retain month-to-month patterns. Longer blocks preserve consecutive observations within each sampled block; dependence across joined blocks is not preserved. These are scenario assumptions, not automatically calibrated choices. Previously saved custom block lengths accepted by the engine remain preserved and displayed. After selecting a length, use **Run analysis** to recalculate the current portfolio, or choose a quick run to load an example with that length. The chart and outcome labels report the length actually executed by the model; exports also record it.
+
+Changing block length does not necessarily widen the distribution. The result depends on the historical sequence and simulation sampling. The chart fits its vertical range and color intensity separately for each run, so similar-looking surfaces can have different dollar percentiles. Compare the reported outcomes or export the full result when checking model sensitivity.
 
 The model repeats this process for thousands of paths, applying the same contribution and rebalancing rules to each path. The default starter configuration generates 4,000 paths. The application summarizes the resulting wealth distribution using the 5th, 25th, 50th, 75th, and 95th percentiles and probability mass in value bins. A configurable random seed makes the simulation reproducible when its inputs and settings remain unchanged.
 
@@ -74,6 +76,7 @@ Users can override the benchmark with an explicit effective annual risk-free rat
 | `static/css/styles.css` | Dark-theme layout, styling, and responsive presentation. |
 | `static/js/app.js` | Portfolio tabs, search, form state, API interactions, and Plotly charts. |
 | `static/js/allocation.js` | Pure, tested helpers for positive weights and exact displayed allocation totals. |
+| `static/js/presets.js` | Preserves the selected bootstrap block length when loading a quick-run example. |
 | `examples/` | Synthetic fixture generation and command-line analysis examples. |
 | `data/` | Offline demonstration fixtures and CSV input documentation. |
 | `tests/` | Automated tests for accounting, metrics, models, validation, providers, storage, and application routes. |
@@ -123,7 +126,7 @@ Run the automated test suite from the project root using the virtual environment
 
 On macOS or Linux, use `.venv/bin/python -m pytest -q`. The tests cover deterministic calculations, data alignment, validation, benchmark handling, portfolio accounting, reproducibility, and web application behavior. A passing suite does not guarantee the correctness of all external market observations or future investment outcomes.
 
-For frontend allocation tests, install Node.js 24 and run `node --test tests/js/*.test.cjs`. These tests use Node's built-in test runner and need no npm packages. Node is needed for these checks, not for running the Flask application.
+For frontend allocation and quick-run tests, install Node.js 24 and run `node --test tests/js/*.test.cjs`. These tests use Node's built-in test runner and need no npm packages. Node is needed for these checks, not for running the Flask application.
 
 ## Sources and limitations
 

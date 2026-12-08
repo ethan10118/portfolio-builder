@@ -40,8 +40,9 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check static/js/allocation.js
+          node --check static/js/presets.js
           node --check static/js/app.js
-      - name: Test allocation editing
+      - name: Test allocation and quick-run settings
         run: node --test tests/js/*.test.cjs
       - name: Compile Python source
         run: python -m compileall -q app.py serve.py settings.py runtime_limits.py assets.py defaults.py storage.py engine examples

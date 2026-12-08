@@ -134,7 +134,15 @@ across successive months. Longer blocks retain consecutive observations within
 each block; they are not automatically better or calibrated to this portfolio.
 Selecting a block length changes this modeling assumption, not the return or
 contribution accounting. Saved custom lengths supported by the engine remain
-preserved and disclosed in the editor.
+preserved and disclosed in the editor. Quick runs retain the selected length;
+completed chart and outcome labels use the executed model metadata. Changing a
+tile alone invalidates the previous result and requires a new analysis.
+
+Longer blocks need not widen the simulated distribution. Their effect depends
+on the historical sequence, including the direction of serial dependence, and
+on finite simulation sampling. Non-circular blocks also give observations near
+the edges of the historical window fewer eligible placements than interior
+observations, so the sampled return distribution can change with block length.
 
 Future horizons are capped at ten years. The engine's hard workload cap is
 24 million return cells, where cells = paths × future months × selected assets.
@@ -158,6 +166,12 @@ unequal dollar widths; their boundaries are explicit in the chart and hover
 labels. For either summary, each date's counts are divided by the number of
 paths and sum to one. Color represents probability **per bin**, not density
 per dollar. No paths are discarded, winsorized, or visually smoothed.
+
+Histogram edges, the visible vertical range, and the color maximum are fitted
+separately for each result. Shapes and colors are therefore not a fixed-scale
+comparison between runs. Use the dollar percentiles and exported results to
+assess numerical differences between block lengths; similar silhouettes alone
+do not establish that the same paths were sampled.
 
 The initial value is known, so the chart starts the colored surface with the
 first future month. Each colored column represents a month-end distribution
